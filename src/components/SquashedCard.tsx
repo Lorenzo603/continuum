@@ -8,7 +8,7 @@
  * real card — it never intercepts pointer events.
  */
 export function SquashedCard({ count }: { count: number }) {
-  const label = `${count} ${count === 1 ? "card" : "cards"} squashed`;
+  const label = `${count} ${count === 1 ? "card" : "cards"} hidden`;
   return (
     <div
       aria-label={label}
