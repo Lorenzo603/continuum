@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import Image from "next/image";
 import { StreamBoard } from "@/components/StreamBoard";
 import { WorkspaceSidebar } from "@/components/WorkspaceSidebar";
 import { AuthControls } from "@/components/AuthControls";
@@ -36,15 +37,21 @@ export default async function WorkspacePage({ params }: WorkspacePageProps) {
         <header className="sticky top-0 z-40 border-b border-border/40 bg-background">
           <div className="mx-auto max-w-screen-2xl flex items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
             <div className="flex items-center gap-3">
-              <img
+              <Image
                 src="/img/logo/continuum-logo-light.svg"
                 alt="Continuum"
+                width={130}
+                height={28}
                 className="h-7 w-auto block dark:hidden"
+                unoptimized
               />
-              <img
+              <Image
                 src="/img/logo/continuum-logo-dark.svg"
                 alt="Continuum"
+                width={130}
+                height={28}
                 className="h-7 w-auto hidden dark:block"
+                unoptimized
               />
             </div>
             <div className="flex min-w-0 items-center gap-3">
