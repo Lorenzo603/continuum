@@ -1,12 +1,11 @@
 "use client";
 
-import { useState, memo, useEffect, useRef } from "react";
-import type { RefObject } from "react";
+import { useState, memo, type ReactNode } from "react";
 import { useCards } from "@/hooks/useCards";
 import { useStreamStore } from "@/stores/streamStore";
 import { useUIStore } from "@/stores/uiStore";
 import { CardItem } from "./CardItem";
-import { CompactChainCard } from "./CompactChainCard";
+import { SquashedCard } from "./SquashedCard";
 import { NewStreamForm } from "./NewStreamForm";
 import { StreamCardsModal } from "./StreamCardsModal";
 import { buildCardTree, type CardTreeNode } from "@/lib/cardLayout";
@@ -23,148 +22,86 @@ interface StreamRowProps {
   dragHandleProps?: Record<string, unknown>;
 }
 
-interface NodeColumnProps {
+interface ChainColumnProps {
   node: CardTreeNode;
   streamId: string;
   onViewAllCard: (cardId: string) => void;
-  /** Optional ref on the first card in a column (used to size the compacted tile). */
-  firstRef?: RefObject<HTMLDivElement | null>;
 }
 
 /**
- * One column of the card tree at this depth: the card (full-size) with its
- * children stacked vertically beside it. Only root chains are compacted —
- * every other node renders its full-size CardItem, which is also what makes
- * the compacted root segment the single exception rather than a per-branch
- * split.
+ * One column of the card tree at this depth: the (compacted) chain segment at
+ * the left edge with the children column to its right. A linear chain of
+ * non-leaf cards is compacted — the first and last card of the chain render
+ * as full-size CardItems with a fake squash card (showing the hidden count)
+ * in between — and the chain's children (the terminal leaf, or the
+ * branch-point's children) render beside it. Leaf nodes and single-card
+ * chains are not compacted and render as their plain CardItem.
  */
-function NodeColumn({ node, streamId, onViewAllCard, firstRef }: NodeColumnProps) {
-  const card = (
-    <div ref={firstRef} className="shrink-0 self-start">
-      <CardItem
-        card={node.card}
-        streamId={streamId}
-        onViewAll={() => onViewAllCard(node.card.id)}
-      />
-    </div>
-  );
+function ChainColumn({ node, streamId, onViewAllCard }: ChainColumnProps) {
+  const compacted = buildCompactedChain(node);
 
-  if (node.children.length === 0) return card;
-
-  return (
-    <div className="flex items-start gap-3">
-      {card}
-      {/* Children column — first child stays in the parent's row. */}
-      <div className="flex flex-col gap-2">
-        {node.children.map((child) => (
-          <NodeColumn key={child.card.id} node={child} streamId={streamId} onViewAllCard={onViewAllCard} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/**
- * One root row in the tree: the (compacted) root segment at the left edge with
- * the children column to its right. With multiple roots these rows stack
- * vertically as a column at the left edge.
- */
-function RootRow({
-  root,
-  streamId,
-  onViewAllCard,
-}: {
-  root: CardTreeNode;
-  streamId: string;
-  onViewAllCard: (cardId: string) => void;
-}) {
-  const openCardEditor = useUIStore((s) => s.openCardEditor);
-  const compacted = buildCompactedChain(root);
-
-  // The children rendered beside the compacted segment: the terminal leaf
-  // (leaf chains end before the leaf) or the branch's children.
+  // The children rendered beside the segment: the terminal leaf (leaf chains
+  // end before the leaf) or the branch's children.
   const childNodes = compacted
     ? compacted.leafNode
       ? [compacted.leafNode]
       : compacted.branchNode
         ? compacted.branchNode.children
         : []
-    : [];
+    : node.children;
 
-  const firstRef = useRef<HTMLDivElement>(null);
-  const [firstSize, setFirstSize] = useState<{ width: number; height: number } | null>(null);
-  const firstChildId = childNodes[0]?.card.id ?? null;
-
-  // Size the compacted tile to the first child card so it spans the same
-  // footprint as the leaf cards in the row.
-  useEffect(() => {
-    const el = firstRef.current;
-    if (!el) return;
-    const measure = () =>
-      setFirstSize({ width: el.offsetWidth, height: el.offsetHeight });
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [firstChildId]);
-
+  let segment: ReactNode;
   if (!compacted) {
-    // Leaf root — never compacted; renders as its full-size CardItem.
-    return (
-      <div className="flex items-start gap-3">
+    // Leaf node — never compacted; renders as its full-size CardItem.
+    segment = (
+      <CardItem
+        card={node.card}
+        streamId={streamId}
+        onViewAll={() => onViewAllCard(node.card.id)}
+      />
+    );
+  } else {
+    const firstCard = compacted.cards[0];
+    const lastCard = compacted.cards[compacted.cards.length - 1];
+    const squashedCount = compacted.cards.length - 2;
+
+    segment = (
+      <div className="flex shrink-0 items-start gap-2 self-start">
         <CardItem
-          card={root.card}
+          card={firstCard}
           streamId={streamId}
-          onViewAll={() => onViewAllCard(root.card.id)}
+          onViewAll={() => onViewAllCard(firstCard.id)}
         />
+        {squashedCount > 0 && <SquashedCard count={squashedCount} />}
+        {lastCard.id !== firstCard.id && (
+          <CardItem
+            card={lastCard}
+            streamId={streamId}
+            onViewAll={() => onViewAllCard(lastCard.id)}
+          />
+        )}
       </div>
     );
   }
 
-  const firstCard = compacted.cards[0];
-  const lastCard = compacted.cards[compacted.cards.length - 1];
+  if (childNodes.length === 0) {
+    return <div className="shrink-0 self-start">{segment}</div>;
+  }
 
   return (
     <div className="flex items-start gap-3">
-      {/* Compacted chain segment — carries an always-visible "branch from the
-          first card" control, since the tile itself is pointer-events-none and
-          its body is not hoverable. */}
-      <div className="relative shrink-0 self-start pointer-events-none">
-        <CompactChainCard
-          content={lastCard.content}
-          width={firstSize?.width}
-          height={firstSize?.height}
-        />
-        <button
-          onClick={() =>
-            openCardEditor({ streamId, sourceCardId: firstCard.id })
-          }
-          className="pointer-events-auto absolute top-3 right-3 cursor-pointer rounded p-1 text-muted transition-colors hover:text-primary hover:bg-primary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-          title="Branch here — create a next card from the first card"
-          aria-label="Branch here — create a next card from the first card"
-        >
-          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <line x1="6" y1="3" x2="6" y2="15" />
-            <circle cx="18" cy="6" r="3" />
-            <circle cx="6" cy="18" r="3" />
-            <circle cx="6" cy="3" r="3" />
-            <path d="M18 9a9 9 0 0 1-9 9" />
-          </svg>
-        </button>
+      {segment}
+      {/* Children column — first child stays in the parent's row. */}
+      <div className="flex flex-col gap-2">
+        {childNodes.map((child) => (
+          <ChainColumn
+            key={child.card.id}
+            node={child}
+            streamId={streamId}
+            onViewAllCard={onViewAllCard}
+          />
+        ))}
       </div>
-      {childNodes.length > 0 && (
-        <div className="flex flex-col gap-2">
-          {childNodes.map((child, i) => (
-            <NodeColumn
-              key={child.card.id}
-              node={child}
-              streamId={streamId}
-              onViewAllCard={onViewAllCard}
-              firstRef={i === 0 ? firstRef : undefined}
-            />
-          ))}
-        </div>
-      )}
     </div>
   );
 }
@@ -332,9 +269,9 @@ export const StreamRow = memo(function StreamRow({
             <div className="overflow-x-auto">
               <div className="flex w-max flex-col gap-3">
                 {tree.map((root) => (
-                  <RootRow
+                  <ChainColumn
                     key={root.card.id}
-                    root={root}
+                    node={root}
                     streamId={stream.id}
                     onViewAllCard={(cardId) => { setModalInitialCardId(cardId); setShowCardsModal(true); }}
                   />
