@@ -1,6 +1,6 @@
 ---
-status: todo
-attempts: 1
+status: done
+attempts: 2
 title: "visual change tree structure"
 source: backlog.md
 depends_on: nothing
@@ -103,3 +103,36 @@ Deliverables:
     card; leaf cards full-size; siblings as vertical column; first child in the same
     row as the parent; horizontal scroll; no connectors; modal untouched),
     files changed, tests run, and any limitations.
+
+## Run log
+
+-   Found a real bug: in the children column (`flex flex-col` with default `align-items: stretch`), the first-child wrapper stretches to the full column width (2616px). The compacted tile's width then gets clipped by `max-w-[320px]` — coincidentally still correct, but the measurement is unreliable. Fix with `self-start`:
+-   The fix hasn't reached the temp server — it runs its own copy in `/tmp/preview`. Sync it:
+-   Height and width now match exactly. Final visual screenshots:
+-   Both screenshots confirm the layout. One final behavior-preservation check — the "View all" modal trigger and a CardItem interaction in the new layout:
+-   The modal-open check worked, but my pointer-passthrough probe ran while the modal might still be open — let me redo it cleanly:
+-   Pointer events pass through the compacted tile — behavior preserved. Now clean up the temp environment:
+-   All checks are green and the temp environment is cleaned up. Here's the full report:
+-   ## What changed
+-   **`src/lib/cardChain.ts`** (new) — pure compaction rule: starting at a root (or zero-present-parent card), follows the single outgoing child until a branch point (>1 children) or a leaf. The chain (which may include the root **and** the branch point) is returned as the compact segment; the terminal leaf is returned separately to render full-size. Content = last card only. Tree children remain the authoritative structure; missing-parent cards are still roots (unchanged).
+-   **`src/components/CompactChainCard.tsx`** (new) — view-only compacted tile: `pointer-events-none`, no controls/status/date/counts, renders only the last card's content (full content, clipped), min/max width like CardItem with inline width/height mirrored onto the row's first child card via ResizeObserver.
+-   **`src/components/StreamRow.tsx`** — rebuilt the tree section:
+-   - Outer scroll container (`overflow-x-auto`, inner `w-max`) holding only the tree; stream header and the "View all N cards →" / "New card" buttons sit outside it and are never clipped.
+-   - Roots at the left edge, stacked vertically when multiple; first child in the same row as the parent (top-aligned); children stacked vertically as a column beside their parent; depth flows right column-by-column; full-size full-size CardItems for leaves and non-root chains (only root chains are compacted — spec's compaction rule).
+-   - Added `RootRow`/`NodeColumn`; kept header, skeleton, empty state, modal trigger, substream form, DnD, modal logic, and `CardItem` interactions fully intact.
+-   **`tests/unit/lib/cardChain.test.ts`** (new) — 9 tests covering: leaf-root never compacted, leaf-terminated chains (leaf excluded), content = last card, branch-point-in-chain inclusion, branch roots, whole-pipeline compaction without per-branch split, multi-root independence. Existing `cardLayout.test.ts` untouched.
+-   ## Verification
+-   - `npm test` — 138/138 pass (10 files) ✓
+-   - `npm run lint` — 0 errors (8 pre-existing `<img>` warnings in untouched files) ✓
+-   - `npx tsc --noEmit` — clean ✓
+-   - `npm run test:integration` — 39/39 pass ✓
+-   - Visual (Playwright) — since the running app is in Clerk mode (interactive login, no credentials), I verified in legacy auth mode against a **throwaway local Postgres database** (`continuum_vischeck`, created → used → dropped; the real `continuum_dev` was never touched):
+-   - Feed a chain `root→A→B→{leafA,leafB}`: compacted tile shows "Chain step B (branch source)" content-only; leaf A/B render full-size with interactive status dropdowns; first child (leaf A) same row as the compacted tile; siblings stack vertically; headers/buttons not clipped.
+-   - Numerically confirmed compacted tile ≈ first-child card (280×107 px, exact match; `self-start` fix applied after finding stretch-to-column bug).
+-   - Deep 16-card tree (2948px in a 1064px container): overflow-x works; scrolled to 900px and rendered deeper columns; header/buttons stay outside the scroll region.
+-   - Behavior preservation probed: "View all 5 cards →" modal opens; compacted tile does not intercept pointer events (`elementFromPoint` passes through to the row background).
+-   - Temp server killed, temp DB dropped, temp dir and artifacts removed. The user's own dev server (:4000) was left running untouched.
+-   ## Caveats
+-   - Visual check was in legacy auth mode with a throwaway dataset; a normal-mode Clerk browser pass requires an interactive login (none available).
+-   - The compacted tile's size is measured via ResizeObserver after first paint (one-frame natural-size flash on mount).
+-   STATUS: DONE — Redesigned the card tree in `src/components/StreamRow.tsx` (horizontal depth, compacted view-only non-leaf chains incl. root, full-size leaves, vertical sibling columns, first-child-in-parent-row, horizontal scroll, modal/headers/buttons untouched); added `src/lib/cardChain.ts` pure rule + `src/components/CompactChainCard.tsx` + 9 unit tests; verified with npm test (138), lint (0 errors), tsc (clean), test:integration (39), and Playwright screenshots/probes against a throwaway temp database.
