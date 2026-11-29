@@ -78,6 +78,7 @@ function RootRow({
   streamId: string;
   onViewAllCard: (cardId: string) => void;
 }) {
+  const openCardEditor = useUIStore((s) => s.openCardEditor);
   const compacted = buildCompactedChain(root);
 
   // The children rendered beside the compacted segment: the terminal leaf
@@ -120,15 +121,37 @@ function RootRow({
     );
   }
 
+  const firstCard = compacted.cards[0];
   const lastCard = compacted.cards[compacted.cards.length - 1];
 
   return (
     <div className="flex items-start gap-3">
-      <CompactChainCard
-        content={lastCard.content}
-        width={firstSize?.width}
-        height={firstSize?.height}
-      />
+      {/* Compacted chain segment — carries an always-visible "branch from the
+          first card" control, since the tile itself is pointer-events-none and
+          its body is not hoverable. */}
+      <div className="relative shrink-0 self-start pointer-events-none">
+        <CompactChainCard
+          content={lastCard.content}
+          width={firstSize?.width}
+          height={firstSize?.height}
+        />
+        <button
+          onClick={() =>
+            openCardEditor({ streamId, sourceCardId: firstCard.id })
+          }
+          className="pointer-events-auto absolute top-3 right-3 cursor-pointer rounded p-1 text-muted transition-colors hover:text-primary hover:bg-primary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+          title="Branch here — create a next card from the first card"
+          aria-label="Branch here — create a next card from the first card"
+        >
+          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <line x1="6" y1="3" x2="6" y2="15" />
+            <circle cx="18" cy="6" r="3" />
+            <circle cx="6" cy="18" r="3" />
+            <circle cx="6" cy="3" r="3" />
+            <path d="M18 9a9 9 0 0 1-9 9" />
+          </svg>
+        </button>
+      </div>
       {childNodes.length > 0 && (
         <div className="flex flex-col gap-2">
           {childNodes.map((child, i) => (
@@ -289,9 +312,20 @@ export const StreamRow = memo(function StreamRow({
             ))}
           </div>
         ) : cards.length === 0 ? (
-          <p className="text-xs text-muted italic py-1">
-            No cards yet — create the root card to get started.
-          </p>
+          <div className="flex flex-col items-start gap-2 py-1">
+            <p className="text-xs text-muted italic">
+              No cards yet — create the root card to get started.
+            </p>
+            <button
+              onClick={() => openCardEditor({ streamId: stream.id })}
+              className="self-start flex items-center gap-2 rounded-lg border border-dashed border-border/40 px-3 py-2 text-xs text-muted transition-colors hover:border-primary/30 hover:text-primary cursor-pointer"
+            >
+              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+              New card
+            </button>
+          </div>
         ) : (
           <>
             {/* Only the tree scrolls — header and buttons stay put. */}
