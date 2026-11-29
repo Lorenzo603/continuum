@@ -10,8 +10,10 @@ import {
   getSubstreams,
   getStreamByTitle,
   getStreamTree,
+  getStreamById,
   reorderStreams,
   updateStream,
+  deleteStream,
   archiveStream,
   unarchiveStream,
   getArchivedStreams,
@@ -158,5 +160,39 @@ describe("streams (integration)", () => {
     const treeAfter = await getStreamTree(fixture.workspace.id, fixture.userId);
     expect(treeAfter).toHaveLength(1);
     expect(treeAfter[0].children.map((c: { id: string }) => c.id)).toContain(child.id);
+  });
+
+  it("deleteStream removes the stream from the workspace", async () => {
+    fixture = await createTestWorkspace();
+    const toDelete = await createStream({ title: "ToDelete", workspaceId: fixture.workspace.id }, fixture.userId);
+    const other = await createStream({ title: "Other", workspaceId: fixture.workspace.id }, fixture.userId);
+
+    await deleteStream(toDelete.id, fixture.userId);
+
+    const top = await getTopLevelStreams(fixture.workspace.id, fixture.userId);
+    expect(top.map((s: { id: string }) => s.id)).not.toContain(toDelete.id);
+    expect(top.map((s: { id: string }) => s.id)).toContain(other.id);
+  });
+
+  it("updateStream returns null when the stream belongs to a different user", async () => {
+    fixture = await createTestWorkspace();
+    const stream = await createStream({ title: "Mine", workspaceId: fixture.workspace.id }, fixture.userId);
+
+    const result = await updateStream(stream.id, { title: "Hacked" }, "it-user-other");
+
+    expect(result).toBeNull();
+    const original = await getStreamById(stream.id, fixture.userId);
+    expect(original?.title).toBe("Mine");
+  });
+
+  it("getStreamByTitle resolves across workspaces when workspaceId is omitted", async () => {
+    fixture = await createTestWorkspace();
+    const stream = await createStream({ title: "CrossWorkspaceTitle", workspaceId: fixture.workspace.id }, fixture.userId);
+
+    const result = await getStreamByTitle("CrossWorkspaceTitle", fixture.userId);
+    expect(result?.id).toBe(stream.id);
+
+    const missing = await getStreamByTitle("CrossWorkspaceTitle", "it-user-other");
+    expect(missing).toBeNull();
   });
 });

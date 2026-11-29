@@ -153,4 +153,35 @@ describe("useCardStore", () => {
     expect(state.cardsByStream["stream-1"][0]?.id).toBe("c1");
     expect(state.error).toBe("Failed to delete card");
   });
+
+  it("deleteCard refetches the stream and updates state on success", async () => {
+    const target = cardFixture("c1", true);
+    const other = cardFixture("c2", true);
+    useCardStore.setState({ cardsByStream: { "stream-1": [target, other] } });
+
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(200, {})) // DELETE
+      .mockResolvedValueOnce(jsonResponse(200, [other])); // GET refetch
+
+    await useCardStore.getState().deleteCard("c1", "stream-1");
+
+    const cards = useCardStore.getState().cardsByStream["stream-1"];
+    expect(cards.map((c) => c.id)).toEqual(["c2"]);
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2);
+  });
+
+  it("updateCard sends metadata in the request body and stores the server response", async () => {
+    const existing = cardFixture("c1", true);
+    useCardStore.setState({ cardsByStream: { "stream-1": [existing] } });
+    const updated = { ...existing, content: "edited", metadata: { status: "waiting" as const } };
+    vi.mocked(fetch).mockResolvedValue(jsonResponse(200, updated));
+
+    await useCardStore.getState().updateCard("c1", "stream-1", "edited", { status: "waiting" });
+
+    const body = JSON.parse(vi.mocked(fetch).mock.calls[0][1]?.body as string);
+    expect(body).toEqual({ content: "edited", metadata: { status: "waiting" } });
+    expect(useCardStore.getState().cardsByStream["stream-1"][0].metadata).toEqual({
+      status: "waiting",
+    });
+  });
 });

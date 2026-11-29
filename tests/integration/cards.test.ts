@@ -347,4 +347,54 @@ describe("cards & card links (integration)", () => {
     expect(rootCard?.nextCards.map((c) => c.id)).toEqual([child.id]);
     expect(childCard?.previousCards.map((c) => c.id)).toEqual([root.id]);
   });
+
+  it("createCard returns null when the stream does not belong to the user", async () => {
+    fixture = await createTestWorkspace();
+
+    const result = await createCard(
+      { streamId: "00000000-0000-0000-0000-000000000000", content: "ghost" },
+      fixture.userId,
+    );
+
+    expect(result).toBeNull();
+  });
+
+  it("updateCard persists a metadata patch and preserves existing metadata when null is passed", async () => {
+    fixture = await createTestWorkspace();
+    const stream = await makeStream("s1");
+    const root = await makeRootCard(stream.id);
+
+    // Set initial metadata with both status and tags
+    const withMeta = await updateCard(root.id, fixture.userId, {
+      content: "v1",
+      metadata: { status: "in-progress", tags: ["alpha"] },
+    });
+    expect(withMeta.metadata?.status).toBe("in-progress");
+    expect(withMeta.metadata?.tags).toEqual(["alpha"]);
+
+    // Passing null metadata should leave the existing metadata intact
+    const withNullMeta = await updateCard(root.id, fixture.userId, {
+      content: "v2",
+      metadata: null,
+    });
+    expect(withNullMeta.content).toBe("v2");
+    expect(withNullMeta.metadata?.status).toBe("in-progress");
+    expect(withNullMeta.metadata?.tags).toEqual(["alpha"]);
+  });
+
+  it("removeCardLink does not restore leaf status while other outgoing links remain", async () => {
+    fixture = await createTestWorkspace();
+    const stream = await makeStream("s1");
+    const root = await makeRootCard(stream.id);
+    const branchA = await makeChildCard(stream.id, root.id, "branch A");
+    const branchB = await makeChildCard(stream.id, root.id, "branch B");
+
+    // root has two outgoing links: root→branchA and root→branchB
+    // Removing root→branchA still leaves root→branchB, so root must stay non-leaf
+    await removeCardLink(root.id, branchA.id, fixture.userId);
+
+    const updatedRoot = await getCardById(root.id, fixture.userId);
+    expect(updatedRoot?.isEditable).toBe(false);
+    expect(updatedRoot?.nextCards.map((c) => c.id)).toEqual([branchB.id]);
+  });
 });

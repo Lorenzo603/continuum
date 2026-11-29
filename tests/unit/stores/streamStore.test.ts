@@ -150,4 +150,50 @@ describe("useStreamStore", () => {
     expect(state.streams.map((n) => n.id)).toEqual(["b"]);
     expect(state.archivedStreams.map((n) => n.id)).toEqual(["a"]);
   });
+
+  it("addStream refetches the full tree on success", async () => {
+    useStreamStore.setState({ streams: sampleTree() });
+    const newNode = node("c", "Gamma", 2);
+    vi.mocked(fetch).mockImplementation(async (url: unknown) => {
+      const u = String(url);
+      if (u.includes("workspaceId=")) {
+        return jsonResponse(200, { tree: [...sampleTree(), newNode], archived: [] });
+      }
+      return jsonResponse(201, { id: "c", title: "Gamma" });
+    });
+
+    await useStreamStore.getState().addStream("Gamma", "ws-1");
+
+    expect(useStreamStore.getState().streams.map((n) => n.id)).toContain("c");
+  });
+
+  it("addStream sets an error on failure without touching the tree", async () => {
+    useStreamStore.setState({ streams: sampleTree() });
+    vi.mocked(fetch).mockResolvedValue(jsonResponse(500, {}));
+
+    await useStreamStore.getState().addStream("Gamma", "ws-1");
+
+    expect(useStreamStore.getState().error).toBe("Failed to create stream");
+    // Tree is unchanged (no optimistic insert for streams)
+    expect(useStreamStore.getState().streams.map((n) => n.id)).toEqual(["a", "b"]);
+  });
+
+  it("unarchiveStream optimistically removes from archived list then refetches the tree", async () => {
+    const archivedNode = { ...node("a", "Alpha", 0), status: "archived" as const, archivedAt: "2026-01-01T00:00:00.000Z" };
+    useStreamStore.setState({ streams: [], archivedStreams: [archivedNode] });
+
+    vi.mocked(fetch).mockImplementation(async (url: unknown) => {
+      const u = String(url);
+      if (u.includes("workspaceId=")) {
+        return jsonResponse(200, { tree: [node("a", "Alpha", 0)], archived: [] });
+      }
+      return jsonResponse(200, {});
+    });
+
+    await useStreamStore.getState().unarchiveStream("a");
+
+    const state = useStreamStore.getState();
+    expect(state.archivedStreams).toHaveLength(0);
+    expect(state.streams.map((n) => n.id)).toContain("a");
+  });
 });
