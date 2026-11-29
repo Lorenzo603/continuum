@@ -131,14 +131,12 @@ function ChainColumn({ node, streamId, onViewAllCard, hideSiblingButton = false 
       {/* Children column — first child stays in the parent's row. */}
       <div className="flex flex-col gap-2">
         {childNodes.map((child) => {
-          const isTerminalLeafOfChain = compacted?.leafNode?.card.id === child.card.id;
           return (
             <ChainColumn
               key={child.card.id}
               node={child}
               streamId={streamId}
               onViewAllCard={onViewAllCard}
-              hideSiblingButton={isTerminalLeafOfChain}
             />
           );
         })}
@@ -290,20 +288,22 @@ export const StreamRow = memo(function StreamRow({
             ))}
           </div>
         ) : cards.length === 0 ? (
-          <div className="flex flex-col items-start gap-2 py-1">
-            <p className="text-xs text-muted italic">
-              No cards yet — create the root card to get started.
-            </p>
-            <button
-              onClick={() => openCardEditor({ streamId: stream.id })}
-              className="self-start flex items-center gap-2 rounded-lg border border-dashed border-border/40 px-3 py-2 text-xs text-muted transition-colors hover:border-primary/30 hover:text-primary cursor-pointer"
+          <button
+            onClick={() => openCardEditor({ streamId: stream.id })}
+            className="flex min-h-[100px] min-w-[280px] max-w-[320px] flex-shrink-0 items-center justify-center rounded-lg border border-dashed border-border/40 text-muted/40 transition-colors hover:border-primary/30 hover:text-primary cursor-pointer"
+            title="Create the first card"
+            aria-label="Create the first card"
+          >
+            <svg
+              className="h-5 w-5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
             >
-              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-              </svg>
-              New card
-            </button>
-          </div>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+          </button>
         ) : (
           <>
             {/* Only the tree scrolls — header and buttons stay put. */}
@@ -328,15 +328,6 @@ export const StreamRow = memo(function StreamRow({
                 View all {cards.length} cards →
               </button>
             )}
-            <button
-              onClick={() => openCardEditor({ streamId: stream.id })}
-              className="self-start flex items-center gap-2 rounded-lg border border-dashed border-border/40 px-3 py-2 text-xs text-muted transition-colors hover:border-primary/30 hover:text-primary cursor-pointer"
-            >
-              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-              </svg>
-              New card
-            </button>
           </>
         )}
       </div>
