@@ -8,6 +8,7 @@ import { ConfirmDeleteModal } from "@/components/ConfirmDeleteModal";
 import { toast } from "sonner";
 import type { Card, CardStatus } from "@/types";
 import { CARD_STATUSES } from "@/types";
+import { earliestCreatedPreviousCard } from "@/lib/cardLayout";
 
 const STATUS_COLORS: Record<string, { dot: string; bg: string; text: string }> = {
   "in-progress": { dot: "bg-success", bg: "bg-success/10", text: "text-success" },
@@ -23,15 +24,21 @@ interface CardItemProps {
   card: Card;
   streamId: string;
   onViewAll?: () => void;
+  /** Hides the sibling ("Create a sibling card below") down-arrow button. */
+  hideSiblingButton?: boolean;
 }
 
 export const CardItem = memo(function CardItem({
   card,
   streamId,
   onViewAll,
+  hideSiblingButton = false,
 }: CardItemProps) {
   const openCardEditor = useUIStore((s) => s.openCardEditor);
   const deleteCard = useCardStore((s) => s.deleteCard);
+  // Sibling-card source: the earliest-created previous card. Root cards (no
+  // previous cards) get no sibling button at all.
+  const siblingSource = hideSiblingButton ? null : earliestCreatedPreviousCard(card);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deletingCard, setDeletingCard] = useState(false);
 
@@ -95,31 +102,38 @@ export const CardItem = memo(function CardItem({
             )}
           </div>
           <div className="flex items-center gap-1">
-            <button
-              onClick={() =>
-                openCardEditor({
-                  streamId,
-                  sourceCardId: card.id,
-                })
-              }
-              className="cursor-pointer rounded p-1 text-muted opacity-0 transition-opacity group-hover/card:opacity-100 hover:text-primary hover:bg-primary/10"
-              title="Branch here — create a next card from this card"
-              aria-label="Branch here"
-            >
-              <svg
-                className="h-3.5 w-3.5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
+            {siblingSource && (
+              <button
+                onClick={() =>
+                  openCardEditor({
+                    streamId,
+                    sourceCardId: siblingSource.id,
+                  })
+                }
+                className="cursor-pointer rounded p-1 text-muted opacity-0 transition-opacity group-hover/card:opacity-100 hover:text-primary hover:bg-primary/10"
+                title="Create a sibling card below"
+                aria-label="Create a sibling card below"
               >
-                <line x1="6" y1="3" x2="6" y2="15" />
-                <circle cx="18" cy="6" r="3" />
-                <circle cx="6" cy="18" r="3" />
-                <circle cx="6" cy="3" r="3" />
-                <path d="M18 9a9 9 0 0 1-9 9" />
-              </svg>
-            </button>
+                <svg
+                  className="h-3.5 w-3.5"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M12 4v16"
+                  />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M5 12l7 7 7-7"
+                  />
+                </svg>
+              </button>
+            )}
             {card.isEditable ? (
               <div className="flex items-center gap-0.5">
                 <button

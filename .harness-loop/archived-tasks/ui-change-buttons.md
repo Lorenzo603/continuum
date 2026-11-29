@@ -1,6 +1,6 @@
 ---
-status: todo
-attempts: 1
+status: done
+attempts: 2
 title: "ui change buttons"
 source: backlog.md
 depends_on: nothing
@@ -101,3 +101,36 @@ Verification requirements:
     longer appears anywhere.
     - Report: exact files changed, any behavior notes/edge cases (especially root cards,
     compacted chains, modal wording), and any deviations. Do NOT edit AGENTS.md.
+
+## Run log
+
+-   - The new sibling action creates a card as a next-card of the parent (`sourceCardId` = earliest-created previous card); per the task, ordering stays createdAt-then-id (no position logic added), so it lands at the bottom of the sibling column.
+-   - The `+` tile is only shown for true standalone leaves (`!compacted && node.children.length === 0`); compacted-chain terminal leaves and non-leaves get no `+` tile.
+-   - Root cards render no sibling button; roots only get the `+` tile beside them ( when leaf ).
+-   - The modal itself is unchanged ("New Card" / "Edit Card") — no branch wording there; the old modal comment mentioning branching in the create flow was left as-is since it describes the generic create flow, not the button.
+-   - UI smoke suite (`npm run test:ui`) was **not** run: it requires the Clerk test-account credentials and drives the real dev Clerk instance + dev DB, is not component-scoped to these changes, and the credentials are a real account. Per the task brief, that means manual verification should be done via a local dev session (a)–(f) as listed in the task.
+-   STATUS: DONE — implemented the "+" tile for standalone leaves, repurposed the header button to a down-arrow sibling action ("Create a sibling card below"), suppressed buttons on compacted chains, added unit tests; npm test / lint / tsc / test:integration / build all pass.
+-   Now I have the full picture. Let me make the changes.
+-   Now update CardItem.tsx:
+-   Now edit StreamRow.tsx:
+-   Now I understand the full scope. The compacted segment renders full-size `CardItem`s, and the terminal leaf renders through a nested `ChainColumn` — both need sibling/+ buttons suppressed. Let me implement:
+-   Now add unit tests for the new helper:
+-   Everything is in place and verified. Here's my summary:
+-   **What changed**
+-   - `src/lib/cardLayout.ts` — added `earliestCreatedPreviousCard(card)` (earliest-created previous card, ties broken by id, same ordering rule as `buildCardTree`; returns `null` for roots/no previous cards).
+-   - `src/components/CardItem.tsx` — repurposed the hover-only header button: icon is now a down-arrow (`M12 4v16` + `M5 12l7 7 7-7`), title/aria-label "Create a sibling card below", action `openCardEditor({ streamId, sourceCardId: earliestCreatedPreviousCard(card).id })`. Roots (no resolved `previousCards`) get **no** sibling button. New `hideSiblingButton` prop suppresses it. Branch/fork icon and "Branch here" wording are gone.
+-   - `src/components/StreamRow.tsx` (`ChainColumn`) — the leaf-with-no-children wrapper is now `flex items-stretch gap-2 self-start`; standalone leaves (leaf, not part of a compacted chain) additionally render a dashed "+" tile to the right (`flex min-h-[60px] min-w-[60px] ... self-stretch`, `+` icon `M12 4v16m8-8H4`, title/aria-label "Create a child card", `openCardEditor({ streamId, sourceCardId: card.id })`). Compacted segments render their first/last `CardItem`s with `hideSiblingButton`; the terminal leaf of a compacted chain gets both the sibling button and the "+" tile hidden (via `hideSiblingButton`/`hideAddChildButton` on the nested `ChainColumn`). Stream-level "New card" buttons, skeleton, view-all, substream form, DnD, modals, view/edit/delete/lock header buttons untouched.
+-   - `tests/unit/lib/cardLayout.test.ts` — 4 new unit tests for `earliestCreatedPreviousCard` (root → null, single previous, earliest + id-tie-break, null/empty-id entries).
+-   **Checks run**
+-   - `npm test` — 142/142 pass (incl. 4 new)
+-   - `npm run lint` — 0 errors (8 pre-existing unrelated `<img>` warnings)
+-   - `npx tsc --noEmit` — clean
+-   - `npm run test:integration` — 39/39 pass
+-   - `npm run build` — succeeds
+-   **Notes / edge cases**
+-   - The new sibling action creates a card as a next-card of the parent (`sourceCardId` = earliest-created previous card); per the task, ordering stays createdAt-then-id (no position logic added), so it lands at the bottom of the sibling column.
+-   - The `+` tile is only shown for true standalone leaves (`!compacted && node.children.length === 0`); compacted-chain terminal leaves and non-leaves get no `+` tile.
+-   - Root cards render no sibling button; roots only get the `+` tile beside them ( when leaf ).
+-   - The modal itself is unchanged ("New Card" / "Edit Card") — no branch wording there; the old modal comment mentioning branching in the create flow was left as-is since it describes the generic create flow, not the button.
+-   - UI smoke suite (`npm run test:ui`) was **not** run: it requires the Clerk test-account credentials and drives the real dev Clerk instance + dev DB, is not component-scoped to these changes, and the credentials are a real account. Per the task brief, that means manual verification should be done via a local dev session (a)–(f) as listed in the task.
+-   STATUS: DONE — implemented the "+" tile for standalone leaves, repurposed the header button to a down-arrow sibling action ("Create a sibling card below"), suppressed buttons on compacted chains, added unit tests; npm test / lint / tsc / test:integration / build all pass.

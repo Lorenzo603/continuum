@@ -3,7 +3,7 @@
  * renders cards vertically with siblings stacked under their parent.
  */
 import { describe, it, expect } from "vitest";
-import { buildCardTree, flattenCardTree, compareCards, isCardLeaf, getNewestLeafCard } from "@/lib/cardLayout";
+import { buildCardTree, flattenCardTree, compareCards, isCardLeaf, getNewestLeafCard, earliestCreatedPreviousCard } from "@/lib/cardLayout";
 import type { Card } from "@/types";
 
 function fixture(id: string, createdAt: string, previousCards: Card[] = []): Card {
@@ -182,5 +182,41 @@ describe("getNewestLeafCard", () => {
     const b = fixture("b", "2026-01-02T00:00:00.000Z");
     (b as { nextCards?: Card[] }).nextCards = [fixture("a", "2026-01-01T00:00:00.000Z")];
     expect(getNewestLeafCard([a, b])?.id).toBe("b");
+  });
+});
+
+describe("earliestCreatedPreviousCard", () => {
+  it("returns null when the card has no previous cards (root)", () => {
+    const root = fixture("root", "2026-01-01T00:00:00.000Z");
+    expect(earliestCreatedPreviousCard(root)).toBeNull();
+  });
+
+  it("returns the single previous card when only one exists", () => {
+    const parent = fixture("parent", "2026-01-01T00:00:00.000Z");
+    const child = fixture("child", "2026-01-02T00:00:00.000Z", [parent]);
+    expect(earliestCreatedPreviousCard(child)?.id).toBe("parent");
+  });
+
+  it("picks the earliest-created previous card, breaking createdAt ties by id", () => {
+    const newer = fixture("b", "2026-01-02T00:00:00.000Z");
+    const older = fixture("a", "2026-01-01T00:00:00.000Z");
+    const child = fixture("child", "2026-01-03T00:00:00.000Z", [newer, older]);
+    expect(earliestCreatedPreviousCard(child)?.id).toBe("a");
+
+    const tieA = fixture("a", "2026-01-01T00:00:00.000Z");
+    const tieB = fixture("b", "2026-01-01T00:00:00.000Z");
+    const tiedChild = fixture("child", "2026-01-02T00:00:00.000Z", [tieB, tieA]);
+    expect(earliestCreatedPreviousCard(tiedChild)?.id).toBe("a");
+  });
+
+  it("ignores null/undefined entries and entries without an id", () => {
+    const parent = fixture("parent", "2026-01-01T00:00:00.000Z");
+    const child = fixture("child", "2026-01-02T00:00:00.000Z", [parent]);
+    (child as { previousCards?: Card[] }).previousCards = [
+      null as unknown as Card,
+      { ...parent, id: "" } as Card,
+      parent,
+    ];
+    expect(earliestCreatedPreviousCard(child)?.id).toBe("parent");
   });
 });

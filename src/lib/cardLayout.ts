@@ -117,3 +117,15 @@ export function getNewestLeafCard(cards: Card[]): Card | null {
     })[0] ?? null
   );
 }
+
+/**
+ * Returns the earliest-created previous card of `card` (ties broken by id,
+ * matching the ordering buildCardTree uses for choosing the parent), or null
+ * when the card has no resolved previous cards (e.g. a root card).
+ */
+export function earliestCreatedPreviousCard(card: Card): Card | null {
+  const prev = (card as Card & { previousCards?: Card[] }).previousCards ?? [];
+  const present = prev.filter((p) => p != null && p.id);
+  if (present.length === 0) return null;
+  return [...present].sort(compareCards)[0] ?? null;
+}

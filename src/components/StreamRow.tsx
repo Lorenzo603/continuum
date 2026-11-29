@@ -26,6 +26,10 @@ interface ChainColumnProps {
   node: CardTreeNode;
   streamId: string;
   onViewAllCard: (cardId: string) => void;
+  /** Hides the sibling (down-arrow) header button on every CardItem in this column. */
+  hideSiblingButton?: boolean;
+  /** Hides the "+" child-card tile beside a standalone leaf (e.g. the terminal leaf of a compacted chain). */
+  hideAddChildButton?: boolean;
 }
 
 /**
@@ -37,7 +41,8 @@ interface ChainColumnProps {
  * branch-point's children) render beside it. Leaf nodes and single-card
  * chains are not compacted and render as their plain CardItem.
  */
-function ChainColumn({ node, streamId, onViewAllCard }: ChainColumnProps) {
+function ChainColumn({ node, streamId, onViewAllCard, hideSiblingButton = false, hideAddChildButton = false }: ChainColumnProps) {
+  const openCardEditor = useUIStore((s) => s.openCardEditor);
   const compacted = buildCompactedChain(node);
 
   // The children rendered beside the segment: the terminal leaf (leaf chains
@@ -58,6 +63,7 @@ function ChainColumn({ node, streamId, onViewAllCard }: ChainColumnProps) {
         card={node.card}
         streamId={streamId}
         onViewAll={() => onViewAllCard(node.card.id)}
+        hideSiblingButton={hideSiblingButton}
       />
     );
   } else {
@@ -71,6 +77,7 @@ function ChainColumn({ node, streamId, onViewAllCard }: ChainColumnProps) {
           card={firstCard}
           streamId={streamId}
           onViewAll={() => onViewAllCard(firstCard.id)}
+          hideSiblingButton
         />
         {squashedCount > 0 && <SquashedCard count={squashedCount} />}
         {lastCard.id !== firstCard.id && (
@@ -78,6 +85,7 @@ function ChainColumn({ node, streamId, onViewAllCard }: ChainColumnProps) {
             card={lastCard}
             streamId={streamId}
             onViewAll={() => onViewAllCard(lastCard.id)}
+            hideSiblingButton
           />
         )}
       </div>
@@ -85,7 +93,39 @@ function ChainColumn({ node, streamId, onViewAllCard }: ChainColumnProps) {
   }
 
   if (childNodes.length === 0) {
-    return <div className="shrink-0 self-start">{segment}</div>;
+    // Standalone leaf: a leaf node rendered through the !compacted branch with
+    // no children. Show a dashed "+" tile beside the card, stretched to its
+    // height, to create the leaf's first child.
+    const isStandaloneLeaf = !compacted && node.children.length === 0 && !hideAddChildButton;
+    return (
+      <div className="flex items-stretch gap-2 self-start">
+        <div className="shrink-0 self-start">{segment}</div>
+        {isStandaloneLeaf && (
+          <button
+            onClick={() =>
+              openCardEditor({ streamId, sourceCardId: node.card.id })
+            }
+            className="flex min-h-[60px] min-w-[60px] flex-shrink-0 self-stretch items-center justify-center rounded-lg border border-dashed border-border/40 text-muted/40 transition-colors hover:border-primary/30 hover:text-primary cursor-pointer"
+            title="Create a child card"
+            aria-label="Create a child card"
+          >
+            <svg
+              className="h-5 w-5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M12 4v16m8-8H4"
+              />
+            </svg>
+          </button>
+        )}
+      </div>
+    );
   }
 
   return (
@@ -93,14 +133,19 @@ function ChainColumn({ node, streamId, onViewAllCard }: ChainColumnProps) {
       {segment}
       {/* Children column — first child stays in the parent's row. */}
       <div className="flex flex-col gap-2">
-        {childNodes.map((child) => (
-          <ChainColumn
-            key={child.card.id}
-            node={child}
-            streamId={streamId}
-            onViewAllCard={onViewAllCard}
-          />
-        ))}
+        {childNodes.map((child) => {
+          const isTerminalLeafOfChain = compacted?.leafNode?.card.id === child.card.id;
+          return (
+            <ChainColumn
+              key={child.card.id}
+              node={child}
+              streamId={streamId}
+              onViewAllCard={onViewAllCard}
+              hideSiblingButton={isTerminalLeafOfChain}
+              hideAddChildButton={isTerminalLeafOfChain}
+            />
+          );
+        })}
       </div>
     </div>
   );
