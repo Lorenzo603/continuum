@@ -9,35 +9,43 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
-export const workspaces = pgTable("workspaces", {
-  id: text("id").primaryKey(),
-  userId: text("user_id").notNull(),
-  name: text("name").notNull(),
-  description: text("description"),
-  orderIndex: integer("order_index").notNull().default(0),
-  createdAt: text("created_at")
-    .notNull()
-    .$defaultFn(() => new Date().toISOString()),
-});
+export const workspaces = pgTable(
+  "workspaces",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    name: text("name").notNull(),
+    description: text("description"),
+    orderIndex: integer("order_index").notNull().default(0),
+    createdAt: text("created_at")
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+  },
+  (table) => [index("workspaces_user_id_idx").on(table.userId)],
+);
 
-export const streams = pgTable("streams", {
-  id: text("id").primaryKey(),
-  userId: text("user_id").notNull(),
-  title: text("title").notNull(),
-  workspaceId: text("workspace_id")
-    .notNull()
-    .references(() => workspaces.id, { onDelete: "cascade" }),
-  parentStreamId: text("parent_stream_id").references(
-    (): AnyPgColumn => streams.id,
-    { onDelete: "cascade" },
-  ),
-  orderIndex: integer("order_index").notNull().default(0),
-  status: text("status").notNull().default("active"),
-  archivedAt: text("archived_at"),
-  createdAt: text("created_at")
-    .notNull()
-    .$defaultFn(() => new Date().toISOString()),
-});
+export const streams = pgTable(
+  "streams",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    title: text("title").notNull(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    parentStreamId: text("parent_stream_id").references(
+      (): AnyPgColumn => streams.id,
+      { onDelete: "cascade" },
+    ),
+    orderIndex: integer("order_index").notNull().default(0),
+    status: text("status").notNull().default("active"),
+    archivedAt: text("archived_at"),
+    createdAt: text("created_at")
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+  },
+  (table) => [index("streams_user_id_idx").on(table.userId)],
+);
 
 export const cards = pgTable(
   "cards",
@@ -65,7 +73,7 @@ export const cards = pgTable(
       .notNull()
       .$defaultFn(() => new Date().toISOString()),
   },
-  (table) => [index("cards_stream_id_idx").on(table.streamId)],
+  (table) => [index("cards_stream_id_idx").on(table.streamId), index("cards_user_id_idx").on(table.userId)],
 );
 
 export const cardLinks = pgTable(

@@ -35,8 +35,8 @@ Default dev requires a PostgreSQL database; set `DATABASE_URL` in `.env` (see `.
 | `npm run build` | Production build |
 | `npm run start` | Start production server |
 | `npm run lint` | ESLint |
-| `npm run db:push` | Push schema changes via Drizzle Kit |
-| `npm run db:seed` | Seed database with sample data |
+| `npm run db:generate` | Generate a new migration from schema changes |
+| `npm run db:migrate` | Apply pending migrations to the database |
 | `npm run db:studio` | Open Drizzle Studio |
 | `npm run mcp:server` | Run the MCP stdio server |
 | `npm test` | Unit tests (no DB, no network) |
@@ -87,8 +87,7 @@ src/
 ├── db/
 │   ├── config.ts           # DATABASE_URL resolution
 │   ├── index.ts            # PostgreSQL Drizzle instance
-│   ├── schema.ts           # PostgreSQL schema
-│   └── seed.ts             # Database seeder
+│   └── schema.ts           # PostgreSQL schema
 ├── hooks/                  # Custom React hooks (useCards, useStreams, etc.)
 ├── lib/                    # Server-side business logic
 │   ├── workspaces.ts       # Workspace queries/mutations

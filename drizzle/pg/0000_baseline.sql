@@ -76,3 +76,10 @@ CREATE INDEX IF NOT EXISTS "card_links_target_idx" ON "card_links" USING btree (
 CREATE INDEX IF NOT EXISTS "cards_stream_id_idx" ON "cards" USING btree ("stream_id");
 --> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "settings_user_id_idx" ON "settings" USING btree ("user_id");
+--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "workspaces_user_id_idx" ON "workspaces" USING btree ("user_id");
+--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "streams_user_id_idx" ON "streams" USING btree ("user_id");
+--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "cards_user_id_idx" ON "cards" USING btree ("user_id");
+

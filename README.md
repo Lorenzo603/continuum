@@ -35,11 +35,8 @@ npm install
 # ACCESS_TOKEN_CHECK_DISABLED=false
 # LEGACY_AUTH_USER_ID=legacy-user
 
-# Push database schema
-npm run db:push
-
-# Seed with sample data
-npm run db:seed
+# Apply migrations
+npm run db:migrate
 
 # Start development server
 npm run dev
@@ -165,8 +162,7 @@ src/
 │   └── EmptyState.tsx
 ├── db/                  # Database layer
 │   ├── schema.ts        # Drizzle schema definitions
-│   ├── index.ts         # DB client
-│   └── seed.ts          # Seed script
+│   └── index.ts         # DB client
 ├── hooks/               # Custom React hooks
 ├── lib/                 # Data access & validation
 │   ├── streams.ts       # Stream operations
