@@ -28,8 +28,6 @@ interface ChainColumnProps {
   onViewAllCard: (cardId: string) => void;
   /** Hides the sibling (down-arrow) header button on every CardItem in this column. */
   hideSiblingButton?: boolean;
-  /** Hides the "+" child-card tile beside a standalone leaf (e.g. the terminal leaf of a compacted chain). */
-  hideAddChildButton?: boolean;
 }
 
 /**
@@ -41,7 +39,7 @@ interface ChainColumnProps {
  * branch-point's children) render beside it. Leaf nodes and single-card
  * chains are not compacted and render as their plain CardItem.
  */
-function ChainColumn({ node, streamId, onViewAllCard, hideSiblingButton = false, hideAddChildButton = false }: ChainColumnProps) {
+function ChainColumn({ node, streamId, onViewAllCard, hideSiblingButton = false }: ChainColumnProps) {
   const openCardEditor = useUIStore((s) => s.openCardEditor);
   const compacted = buildCompactedChain(node);
 
@@ -93,14 +91,13 @@ function ChainColumn({ node, streamId, onViewAllCard, hideSiblingButton = false,
   }
 
   if (childNodes.length === 0) {
-    // Standalone leaf: a leaf node rendered through the !compacted branch with
-    // no children. Show a dashed "+" tile beside the card, stretched to its
-    // height, to create the leaf's first child.
-    const isStandaloneLeaf = !compacted && node.children.length === 0 && !hideAddChildButton;
+    // Leaf node (any depth, including the terminal leaf of a compacted chain):
+    // show a dashed "+" tile beside the card, stretched to its height, to create
+    // the leaf's first child.
     return (
       <div className="flex items-stretch gap-2 self-start">
         <div className="shrink-0 self-start">{segment}</div>
-        {isStandaloneLeaf && (
+        {node.children.length === 0 && (
           <button
             onClick={() =>
               openCardEditor({ streamId, sourceCardId: node.card.id })
@@ -142,7 +139,6 @@ function ChainColumn({ node, streamId, onViewAllCard, hideSiblingButton = false,
               streamId={streamId}
               onViewAllCard={onViewAllCard}
               hideSiblingButton={isTerminalLeafOfChain}
-              hideAddChildButton={isTerminalLeafOfChain}
             />
           );
         })}
