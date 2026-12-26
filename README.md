@@ -141,6 +141,51 @@ An MCP config file is provided at `.vscode/mcp.json`:
 
 If your VS Code setup does not auto-detect `.vscode/mcp.json`, copy the same block into your user/workspace MCP settings.
 
+## HTTP MCP Server (Streamable HTTP + Clerk OAuth)
+
+The same five tools are also served by the Next.js app itself at `/mcp` as a remote **Streamable-HTTP** MCP server, protected with Clerk OAuth. MCP clients (e.g. nanobot, MCP Inspector, Cursor) sign in through Clerk in the browser; every tool call carries a verified Clerk user, and the tools call the database layer directly instead of round-tripping through the app's REST API. The stdio server above remains supported for local use.
+
+- Endpoint: `src/app/mcp/route.ts` (`mcp-handler` + `clerkInstrumentHandler`; `clerkInstrumentServer` runs before tool registration).
+- OAuth metadata (public routes, excluded from `auth.protect()` in `src/proxy.ts`):
+  - `GET /.well-known/oauth-protected-resource/mcp` (RFC 9728)
+  - `GET /.well-known/oauth-authorization-server` (RFC 8414, for older clients)
+- Shared auth options: `src/lib/mcp.ts` (`resourceUrl` from `MCP_RESOURCE_URL`, `requiredScopes: ["profile"]`). It throws when `MCP_RESOURCE_URL` is unset — there is no localhost fallback.
+- Tool logic: `src/mcp/httpTools.ts` (pure functions with injected `src/lib/*` dependencies; unit-tested in `tests/unit/mcp/httpTools.test.ts`).
+
+### Environment
+
+```bash
+# Local dev (dev server runs on port 4000)
+MCP_RESOURCE_URL=http://localhost:4000/mcp
+# Production
+# MCP_RESOURCE_URL=https://continuum.lorenzofurrer.com/mcp
+```
+
+### Registering the server with Clerk
+
+1. Clerk Dashboard → **Agents** → **MCP servers** → add the server URL (`https://continuum.lorenzofurrer.com/mcp` for production; add local development URLs such as `http://localhost:4000/mcp` on the development instance), or run `clerk agents mcp configure <mcp_server_url>` (`--instance prod` for production).
+2. Deploy the app with `MCP_RESOURCE_URL` set, then verify with `clerk agents mcp check <mcp_server_url>`.
+
+### Connecting a client
+
+Point a Streamable-HTTP MCP client at the endpoint with OAuth, e.g. for nanobot:
+
+```json
+{
+  "tools": {
+    "mcpServers": {
+      "continuum": {
+        "type": "streamableHttp",
+        "url": "https://continuum.lorenzofurrer.com/mcp",
+        "auth": "oauth"
+      }
+    }
+  }
+}
+```
+
+Then connect from **Apps → MCP** in the Clerk Dashboard. The server is discoverable by default: a client without a token can list the tools, and the first call starts the OAuth sign-in.
+
 ## Project Structure
 
 ```

@@ -71,6 +71,7 @@ Vitest-based suite; see `tests/README.md` for details and DB-safety guarantees.
 | `CLERK_M2M_AUDIENCE` | Optional OAuth audience for MCP token requests | — |
 | `CLERK_M2M_SCOPE` | Optional OAuth scope for MCP token requests | — |
 | `CONTINUUM_API_BASE_URL` | Base URL for MCP server API calls | `"http://localhost:3000"` |
+| `MCP_RESOURCE_URL` | Resource URL of the HTTP MCP endpoint (`/mcp`); local dev `http://localhost:4000/mcp`, production `https://continuum.lorenzofurrer.com/mcp` | — (required; `src/lib/mcp.ts` throws when unset) |
 
 ## Project Structure
 
@@ -79,6 +80,8 @@ src/
 ├── app/                    # Next.js App Router
 │   ├── page.tsx            # Main page (WorkspaceSidebar + StreamBoard)
 │   ├── layout.tsx          # Root layout (fonts, theme script, Toaster)
+│   ├── mcp/                # Streamable-HTTP MCP endpoint (mcp-handler + Clerk OAuth)
+│   ├── .well-known/        # OAuth metadata: oauth-protected-resource/mcp, oauth-authorization-server
 │   └── api/                # REST API route handlers
 │       ├── workspaces/     # CRUD + resolve by name + export
 │       ├── streams/        # CRUD + reorder + resolve by title
@@ -94,9 +97,12 @@ src/
 │   ├── streams.ts          # Stream queries/mutations (tree building)
 │   ├── cards.ts            # Card queries/mutations
 │   ├── validations.ts      # Zod schemas for all inputs
+│   ├── mcp.ts              # Shared MCP auth options (resourceUrl, requiredScopes)
 │   └── exportWorkspace.ts  # Workspace export logic
 ├── mcp/
-│   └── server.ts           # MCP stdio server (tools for AI agents)
+│   ├── server.ts           # MCP stdio server (tools for AI agents)
+│   ├── httpTools.ts        # Tool logic for the HTTP MCP endpoint (pure, deps injected)
+│   └── createCardTool.ts   # create_card helpers shared with the stdio server
 ├── stores/                 # Zustand client stores
 │   ├── workspaceStore.ts
 │   ├── streamStore.ts

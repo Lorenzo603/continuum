@@ -5,7 +5,17 @@ import {
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { CLERK_AUTH_ENABLED } from "@/lib/authMode";
 
-const isPublicRoute = createRouteMatcher(["/sign-in(.*)", "/sign-up(.*)"]);
+// The app-hosted MCP endpoint and its OAuth metadata routes authenticate
+// themselves with Clerk OAuth tokens (clerkInstrumentHandler) instead of the
+// session middleware, so MCP clients get the 401 challenge and metadata from
+// the handlers rather than a sign-in redirect. See src/app/mcp/route.ts.
+const isPublicRoute = createRouteMatcher([
+  "/sign-in(.*)",
+  "/sign-up(.*)",
+  "/mcp(.*)",
+  "/.well-known/oauth-protected-resource/mcp",
+  "/.well-known/oauth-authorization-server",
+]);
 
 function getProvidedToken(request: NextRequest): string | null {
   const authHeader = request.headers.get("authorization");

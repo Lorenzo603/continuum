@@ -25,6 +25,10 @@ ENV DATABASE_URL="postgresql://localhost:5432/continuum"
 ENV NEXT_PUBLIC_ENABLE_CLERK_AUTH=$NEXT_PUBLIC_ENABLE_CLERK_AUTH
 ENV NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=$NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
 ENV NEXT_TELEMETRY_DISABLED=1
+# Required at build time: src/lib/mcp.ts throws when MCP_RESOURCE_URL is unset
+# (no localhost fallback). The value is read at runtime, so this just needs to
+# exist for the build; the production stage sets the real default below.
+ENV MCP_RESOURCE_URL="https://continuum.lorenzofurrer.com/mcp"
 
 RUN npm run build
 
@@ -44,6 +48,9 @@ ENV NEXT_PUBLIC_ENABLE_CLERK_AUTH=$NEXT_PUBLIC_ENABLE_CLERK_AUTH
 ENV CLERK_SECRET_KEY=""
 ENV ACCESS_TOKEN_CHECK_DISABLED="false"
 ENV LEGACY_AUTH_USER_ID="user_3D36THsj4Paosmf3DCk9r1huw9H"
+# Resource URL of the HTTP MCP endpoint (/mcp); not a secret. Override via the
+# runtime environment if the deployment hostname differs.
+ENV MCP_RESOURCE_URL="https://continuum.lorenzofurrer.com/mcp"
 
 # Create non-root user
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
