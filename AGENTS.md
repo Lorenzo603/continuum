@@ -71,7 +71,7 @@ Vitest-based suite; see `tests/README.md` for details and DB-safety guarantees.
 | `CLERK_M2M_AUDIENCE` | Optional OAuth audience for MCP token requests | — |
 | `CLERK_M2M_SCOPE` | Optional OAuth scope for MCP token requests | — |
 | `CONTINUUM_API_BASE_URL` | Base URL for MCP server API calls | `"http://localhost:3000"` |
-| `MCP_RESOURCE_URL` | Resource URL of the HTTP MCP endpoint (`/mcp`); local dev `http://localhost:4000/mcp`, production `https://continuum.lorenzofurrer.com/mcp` | — (required; `src/lib/mcp.ts` throws when unset) |
+| `MCP_RESOURCE_URL` | Resource URL of the HTTP MCP endpoint (`/mcp`); local dev `http://localhost:4000/mcp`; production is the deployment's real hostname, supplied via runtime environment and deliberately not committed to the repo (placeholder: `https://continuum.example.com/mcp`) | — (required; `src/lib/mcp.ts` throws when unset) |
 
 ## Project Structure
 

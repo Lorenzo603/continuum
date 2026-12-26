@@ -39,12 +39,12 @@ describe("mcpAuthOptions", () => {
     });
   });
 
-  it("passes the production resource URL through unchanged", async () => {
+  it("passes a non-localhost (production-style) resource URL through unchanged", async () => {
     vi.resetModules();
-    process.env.MCP_RESOURCE_URL = "https://continuum.lorenzofurrer.com/mcp";
+    process.env.MCP_RESOURCE_URL = "https://continuum.example.com/mcp";
 
     const { mcpAuthOptions } = await import("@/lib/mcp");
 
-    expect(mcpAuthOptions.resourceUrl).toBe("https://continuum.lorenzofurrer.com/mcp");
+    expect(mcpAuthOptions.resourceUrl).toBe("https://continuum.example.com/mcp");
   });
 });

@@ -157,18 +157,19 @@ The same five tools are also served by the Next.js app itself at `/mcp` as a rem
 ```bash
 # Local dev (dev server runs on port 4000)
 MCP_RESOURCE_URL=http://localhost:4000/mcp
-# Production
-# MCP_RESOURCE_URL=https://continuum.lorenzofurrer.com/mcp
+# Production: your deployment's real hostname, deliberately not committed to
+# the repo — supply it via runtime environment / secret manager. Placeholder:
+# MCP_RESOURCE_URL=https://continuum.example.com/mcp
 ```
 
 ### Registering the server with Clerk
 
-1. Clerk Dashboard → **Agents** → **MCP servers** → add the server URL (`https://continuum.lorenzofurrer.com/mcp` for production; add local development URLs such as `http://localhost:4000/mcp` on the development instance), or run `clerk agents mcp configure <mcp_server_url>` (`--instance prod` for production).
+1. Clerk Dashboard → **Agents** → **MCP servers** → add the server URL (for production, your deployment's real hostname — e.g. `https://continuum.example.com/mcp`, substituting your actual domain; add local development URLs such as `http://localhost:4000/mcp` on the development instance), or run `clerk agents mcp configure <mcp_server_url>` (`--instance prod` for production).
 2. Deploy the app with `MCP_RESOURCE_URL` set, then verify with `clerk agents mcp check <mcp_server_url>`.
 
 ### Connecting a client
 
-Point a Streamable-HTTP MCP client at the endpoint with OAuth, e.g. for nanobot:
+Point a Streamable-HTTP MCP client at the endpoint with OAuth (substitute your deployment's real hostname for the placeholder URL below), e.g. for nanobot:
 
 ```json
 {
@@ -176,7 +177,7 @@ Point a Streamable-HTTP MCP client at the endpoint with OAuth, e.g. for nanobot:
     "mcpServers": {
       "continuum": {
         "type": "streamableHttp",
-        "url": "https://continuum.lorenzofurrer.com/mcp",
+        "url": "https://continuum.example.com/mcp",
         "auth": "oauth"
       }
     }
