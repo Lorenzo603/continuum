@@ -145,12 +145,32 @@ If your VS Code setup does not auto-detect `.vscode/mcp.json`, copy the same blo
 
 The same five tools are also served by the Next.js app itself at `/mcp` as a remote **Streamable-HTTP** MCP server, protected with Clerk OAuth. MCP clients (e.g. nanobot, MCP Inspector, Cursor) sign in through Clerk in the browser; every tool call carries a verified Clerk user, and the tools call the database layer directly instead of round-tripping through the app's REST API. The stdio server above remains supported for local use.
 
-- Endpoint: `src/app/mcp/route.ts` (`mcp-handler` + `clerkInstrumentHandler`; `clerkInstrumentServer` runs before tool registration).
+- Endpoint: `src/app/mcp/route.ts` exports the handlers of `createContinuumMcpRoute()` from `src/mcp/httpRoute.ts` (the wiring factory: `mcp-handler` + `clerkInstrumentHandler`; `clerkInstrumentServer` runs before tool registration). The factory takes optional `clerkClient` / `authOptions` / `deps` for tests; the production route calls it with no arguments (defaults: `mcpAuthOptions`, Clerk's own client).
 - OAuth metadata (public routes, excluded from `auth.protect()` in `src/proxy.ts`):
   - `GET /.well-known/oauth-protected-resource/mcp` (RFC 9728)
   - `GET /.well-known/oauth-authorization-server` (RFC 8414, for older clients)
-- Shared auth options: `src/lib/mcp.ts` (`resourceUrl` from `MCP_RESOURCE_URL`, `requiredScopes: ["profile"]`). It throws when `MCP_RESOURCE_URL` is unset — there is no localhost fallback.
+- Shared auth options: `src/lib/mcp.ts` (`resourceUrl` from `MCP_RESOURCE_URL`, `requiredScopes: ["profile"]`). It throws when `MCP_RESOURCE_URL` is unset — there is no localhost fallback. `resourceUrl` stays a **single string**: `clerkInstrumentHandler` uses a single URL whatever origin the request has, but only a *list* is matched against the request's origin — which a self-hosted app under `next start` / the standalone Docker server builds from the address it listens on (e.g. `http://localhost:3000`), not the `Host` header — so a list would answer `421 Misdirected Request` to every request. Local dev and production each set `MCP_RESOURCE_URL` to their own value instead.
 - Tool logic: `src/mcp/httpTools.ts` (pure functions with injected `src/lib/*` dependencies; unit-tested in `tests/unit/mcp/httpTools.test.ts`).
+
+### Stateless serving and protocol generations
+
+The endpoint is **stateless**: `mcp-handler` 2.6.0 builds a fresh MCP server inside the SDK's server factory for every request (no sessions, no `Mcp-Session-Id`), so repeated and concurrent requests never share state. Supported generations:
+
+- **2026-07-28** (the revision the installed `@modelcontextprotocol/server` 2.6.0 serves natively): requests carry the standard `Mcp-Protocol-Version` / `Mcp-Method` / `Mcp-Name` headers and the per-request `_meta` envelope (`io.modelcontextprotocol/protocolVersion`, `io.modelcontextprotocol/clientCapabilities`).
+- **2025-era** Streamable HTTP clients (e.g. MCP Inspector, nanobot): served by the SDK's stateless fallback — each POST on a fresh server/transport.
+- Session operations: `GET` (open a stream) and `DELETE` (end a session) answer **`405`** — there is no session to stream on or end.
+
+Auth (already enforced by the installed libraries — `@clerk/mcp-tools` 1.2.1 — do not reimplement): every request with a token is verified by Clerk (`authenticateRequest` with `acceptsToken: "oauth_token"` and the resource URL as audience — signature, expiry, issuer, and the exact audience; session tokens are rejected by the token-type check; opaque tokens are introspected, never decoded locally). Missing/rejected tokens get a `401` `WWW-Authenticate` challenge pointing at the protected-resource metadata; a token without `profile` gets a `403 insufficient_scope`; a Clerk outage gets a JSON `server_error` (never a challenge, so a valid token is not discarded). The server is discoverable by default: token-less `tools/list` works, token-less tool calls get the `401` challenge that starts sign-in.
+
+### Tests
+
+`npm test` runs the unit suite, which covers this endpoint without a database or network: `tests/unit/mcp/httpRoute.test.ts` drives the route factory with a fake `clerkClient` (canned `authenticateRequest` results in Clerk's real shape) — 401/403 challenges, token rejections, tenancy from the verified auth info, CORS, both protocol generations, and statelessness (repeated + concurrent requests, each on a fresh server); `tests/unit/mcp/oauthMetadata.test.ts` covers both metadata routes (the Frontend API fetch is stubbed). A real Clerk browser sign-in cannot run under the no-network rule — verify it manually (below).
+
+### Verifying a deployment manually
+
+1. Point MCP Inspector (or nanobot) at the endpoint with OAuth and connect: the client starts the Clerk browser sign-in, then `tools/list` returns the five tools and a `create_card` call succeeds as the signed-in user.
+2. Confirm a client authorized without the `resource` parameter (a token whose `aud` is not the endpoint) gets the `401` challenge.
+3. Run `clerk agents mcp check <mcp_server_url>` (`--instance prod` for production) after deploying.
 
 ### Environment
 
@@ -185,7 +205,7 @@ Point a Streamable-HTTP MCP client at the endpoint with OAuth (substitute your d
 }
 ```
 
-Then connect from **Apps → MCP** in the Clerk Dashboard. The server is discoverable by default: a client without a token can list the tools, and the first call starts the OAuth sign-in.
+Then connect from **Apps → MCP** in the Clerk Dashboard. The server is discoverable by default: a client without a token can list the tools, and the first call starts the OAuth sign-in. For the manual sign-in verification recipe, see [Verifying a deployment manually](#verifying-a-deployment-manually).
 
 ## Project Structure
 

@@ -48,7 +48,7 @@ Default dev requires a PostgreSQL database; set `DATABASE_URL` in `.env` (see `.
 ## Testing
 
 Vitest-based suite; see `tests/README.md` for details and DB-safety guarantees.
-- `tests/unit/**` — pure logic (validations, lib failure paths, Zustand stores with mocked fetch). No DB/network.
+- `tests/unit/**` — pure logic (validations, lib failure paths, Zustand stores with mocked fetch, `/mcp` route auth + OAuth metadata with a fake Clerk client and stubbed fetch). No DB/network.
 - `tests/integration/**` — real Drizzle + Postgres via `.env` `DATABASE_URL`. Each test creates a dedicated `test-integration-*` workspace for an `it-user-*` user and deletes it in `afterEach` (cascade verifies child cleanup). Never touches existing data.
 - Configs: `vitest.config.ts` (unit), `vitest.integration.config.ts` (integration; loads `.env`).
 - `tests/ui/**` — optional Playwright smoke suite against the app in normal Clerk mode (see `tests/README.md`). Requires `PLAYWRIGHT_CLERK_EMAIL` / `PLAYWRIGHT_CLERK_PASSWORD` and a dedicated Clerk Dev test user; browsers via `npx playwright install chromium`.
@@ -101,6 +101,7 @@ src/
 │   └── exportWorkspace.ts  # Workspace export logic
 ├── mcp/
 │   ├── server.ts           # MCP stdio server (tools for AI agents)
+│   ├── httpRoute.ts        # /mcp route wiring factory (Clerk OAuth + CORS, testable seam)
 │   ├── httpTools.ts        # Tool logic for the HTTP MCP endpoint (pure, deps injected)
 │   └── createCardTool.ts   # create_card helpers shared with the stdio server
 ├── stores/                 # Zustand client stores
@@ -166,6 +167,15 @@ src/
 - Exposes tools for AI agents: lookup workspaces/streams by name, create/update cards and streams.
 - Configured in VS Code via `.vscode/mcp.json` (uses top-level `servers` key, not `mcpServers`).
 - Uses `CONTINUUM_API_BASE_URL` plus Clerk machine auth env vars to call protected REST APIs.
+
+#### HTTP MCP endpoint (`/mcp`, Streamable HTTP + Clerk OAuth)
+
+- Wiring factory: `src/mcp/httpRoute.ts` (`createContinuumMcpRoute({ clerkClient?, authOptions?, deps? })`) — `clerkInstrumentServer` first, then the five `registerTool` calls, wrapped in `clerkInstrumentHandler`, plus the CORS recipe (`Access-Control-Expose-Headers: WWW-Authenticate`). `src/app/mcp/route.ts` calls it with no arguments (defaults: `mcpAuthOptions`, Clerk's own client) and exports `GET`/`POST`/`DELETE`/`OPTIONS`. The `clerkClient`/`deps` parameters are the test seam (fake Clerk verification, stubbed lib deps).
+- Auth is enforced by the installed libraries (`@clerk/mcp-tools` 1.2.1), not hand-rolled: Clerk verifies the OAuth access token (signature, expiry, issuer, exact audience via `authenticateRequest` with `acceptsToken: "oauth_token"`; session tokens rejected; opaque tokens introspected, never decoded). Missing/rejected token → `401` `WWW-Authenticate` challenge at the protected-resource metadata; missing `profile` scope → `403 insufficient_scope`; Clerk outage → JSON `server_error`. Discoverable by default: token-less `tools/list` passes, token-less tool calls get the challenge.
+- Stateless per-request serving: `mcp-handler` 2.6.0 builds a fresh MCP server per request (`legacy: "stateless"`). Protocol generations: 2026-07-28 served natively (standard `Mcp-*` headers + `_meta` envelope), 2025-era clients via the SDK's stateless fallback; `GET`/`DELETE` session operations answer `405`.
+- `resourceUrl` (`MCP_RESOURCE_URL`) stays a **single string**: only a list is matched against the request's origin, which a self-hosted app under `next start` / standalone Docker sees as the listen address (not the `Host` header) — a list would answer `421 Misdirected Request` to every request. Each environment sets its own value.
+- OAuth metadata routes (public, left out of `auth.protect()` in `src/proxy.ts`): `/.well-known/oauth-protected-resource/mcp` (RFC 9728) and `/.well-known/oauth-authorization-server` (RFC 8414 relay of the Clerk instance's document, keyed off `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`).
+- Tests: `tests/unit/mcp/httpRoute.test.ts` (auth challenges, rejections, tenancy, CORS, statelessness — fake `clerkClient`, no DB/network) and `tests/unit/mcp/oauthMetadata.test.ts` (metadata routes, fetch stubbed); run via `npm test`. Manual sign-in verification: MCP Inspector or nanobot → connect → sign in → `tools/list` → `create_card`, then `clerk agents mcp check <mcp_server_url>`.
 
 ### Docker
 
