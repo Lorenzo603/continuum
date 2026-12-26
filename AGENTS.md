@@ -97,7 +97,7 @@ src/
 │   ├── streams.ts          # Stream queries/mutations (tree building)
 │   ├── cards.ts            # Card queries/mutations
 │   ├── validations.ts      # Zod schemas for all inputs
-│   ├── mcp.ts              # Shared MCP auth options (resourceUrl, requiredScopes)
+│   ├── mcp.ts              # Shared MCP auth options (resourceUrl, requiredScopes, discoverable: false)
 │   └── exportWorkspace.ts  # Workspace export logic
 ├── mcp/
 │   ├── server.ts           # MCP stdio server (tools for AI agents)
@@ -171,7 +171,7 @@ src/
 #### HTTP MCP endpoint (`/mcp`, Streamable HTTP + Clerk OAuth)
 
 - Wiring factory: `src/mcp/httpRoute.ts` (`createContinuumMcpRoute({ clerkClient?, authOptions?, deps? })`) — `clerkInstrumentServer` first, then the five `registerTool` calls, wrapped in `clerkInstrumentHandler`, plus the CORS recipe (`Access-Control-Expose-Headers: WWW-Authenticate`). `src/app/mcp/route.ts` calls it with no arguments (defaults: `mcpAuthOptions`, Clerk's own client) and exports `GET`/`POST`/`DELETE`/`OPTIONS`. The `clerkClient`/`deps` parameters are the test seam (fake Clerk verification, stubbed lib deps).
-- Auth is enforced by the installed libraries (`@clerk/mcp-tools` 1.2.1), not hand-rolled: Clerk verifies the OAuth access token (signature, expiry, issuer, exact audience via `authenticateRequest` with `acceptsToken: "oauth_token"`; session tokens rejected; opaque tokens introspected, never decoded). Missing/rejected token → `401` `WWW-Authenticate` challenge at the protected-resource metadata; missing `profile` scope → `403 insufficient_scope`; Clerk outage → JSON `server_error`. Discoverable by default: token-less `tools/list` passes, token-less tool calls get the challenge.
+- Auth is enforced by the installed libraries (`@clerk/mcp-tools` 1.2.1), not hand-rolled: Clerk verifies the OAuth access token (signature, expiry, issuer, exact audience via `authenticateRequest` with `acceptsToken: "oauth_token"`; session tokens rejected; opaque tokens introspected, never decoded). Missing/rejected token → `401` `WWW-Authenticate` challenge at the protected-resource metadata; missing `profile` scope → `403 insufficient_scope`; Clerk outage → JSON `server_error`. Not discoverable (`discoverable: false` on `mcpAuthOptions`): every MCP request requires a valid OAuth token; token-less requests (handshake, list, tool call) get the `401` challenge that starts client sign-in.
 - Stateless per-request serving: `mcp-handler` 2.6.0 builds a fresh MCP server per request (`legacy: "stateless"`). Protocol generations: 2026-07-28 served natively (standard `Mcp-*` headers + `_meta` envelope), 2025-era clients via the SDK's stateless fallback; `GET`/`DELETE` session operations answer `405`.
 - `resourceUrl` (`MCP_RESOURCE_URL`) stays a **single string**: only a list is matched against the request's origin, which a self-hosted app under `next start` / standalone Docker sees as the listen address (not the `Host` header) — a list would answer `421 Misdirected Request` to every request. Each environment sets its own value.
 - OAuth metadata routes (public, left out of `auth.protect()` in `src/proxy.ts`): `/.well-known/oauth-protected-resource/mcp` (RFC 9728) and `/.well-known/oauth-authorization-server` (RFC 8414 relay of the Clerk instance's document, keyed off `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`).

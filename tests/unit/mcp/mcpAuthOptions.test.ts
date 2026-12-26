@@ -1,6 +1,7 @@
 /**
  * Unit tests for src/lib/mcp.ts — the shared MCP auth options (resourceUrl +
- * requiredScopes) used by the /mcp route and its OAuth metadata routes.
+ * requiredScopes + discoverable) used by the /mcp route and its OAuth
+ * metadata routes.
  *
  * The module throws at import time when MCP_RESOURCE_URL is unset (the Clerk
  * guide does this deliberately — no localhost fallback), so each test
@@ -27,7 +28,7 @@ describe("mcpAuthOptions", () => {
     await expect(import("@/lib/mcp")).rejects.toThrow("MCP_RESOURCE_URL is not set");
   });
 
-  it("exposes the resource URL and the profile scope when set", async () => {
+  it("exposes the resource URL, the profile scope, and discoverable: false when set", async () => {
     vi.resetModules();
     process.env.MCP_RESOURCE_URL = "http://localhost:4000/mcp";
 
@@ -36,7 +37,12 @@ describe("mcpAuthOptions", () => {
     expect(mcpAuthOptions).toEqual({
       resourceUrl: "http://localhost:4000/mcp",
       requiredScopes: ["profile"],
+      discoverable: false,
     });
+    // Every MCP request must require a valid token: token-less requests get
+    // the 401 challenge that starts client sign-in (challenge-driven clients
+    // like nanobot never open sign-in against a discoverable endpoint).
+    expect(mcpAuthOptions.discoverable).toBe(false);
   });
 
   it("passes a non-localhost (production-style) resource URL through unchanged", async () => {

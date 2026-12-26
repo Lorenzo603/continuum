@@ -13,15 +13,17 @@
  * via the HttpMcpDeps injection (the pattern tests/unit/mcp/httpTools.test.ts
  * uses) and @/db is mocked — no database, no network (tests/README.md).
  *
- * Covered: the 401 challenge for a missing/malformed token (no tool runs),
- * rejection of expired / wrong-audience / session-token / bad-signature
- * tokens, the 403 insufficient_scope challenge, a Clerk outage as server
- * error, an authenticated tool call whose tenancy user comes only from the
- * verified auth info, the tool surface, CORS on /mcp, both protocol
- * generations (2026-07-28 envelope + 2025-era stateless fallback), session
- * operations answering 405, and statelessness: repeated sequential and
- * concurrent requests, each on a fresh server, with no cross-request state
- * or tenancy leakage.
+ * Covered: the 401 challenge for a missing/malformed token (no tool runs) —
+ * and, with `discoverable: false` on mcpAuthOptions, for EVERY token-less
+ * request (handshake, list, tool call) — rejection of expired /
+ * wrong-audience / session-token / bad-signature tokens, the 403
+ * insufficient_scope challenge, a Clerk outage as server error, an
+ * authenticated tool call whose tenancy user comes only from the verified
+ * auth info, the tool surface, CORS on /mcp, both protocol generations
+ * (2026-07-28 envelope + 2025-era stateless fallback), session operations
+ * answering 405, and statelessness: repeated sequential and concurrent
+ * requests, each on a fresh server, with no cross-request state or tenancy
+ * leakage.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ClerkOAuthClient } from "@clerk/mcp-tools/next";
@@ -313,6 +315,17 @@ const toolsList = (id = 1): Record<string, unknown> => ({
   method: "tools/list",
 });
 
+const initialize = (id = 1): Record<string, unknown> => ({
+  jsonrpc: "2.0",
+  id,
+  method: "initialize",
+  params: {
+    protocolVersion: "2025-03-26",
+    capabilities: {},
+    clientInfo: { name: "unit-test-client", version: "0.0.0" },
+  },
+});
+
 type ToolContent = { type: string; text?: string };
 
 type JsonRpcBody = {
@@ -392,6 +405,37 @@ describe("missing or malformed token", () => {
     expect(response.headers.get("www-authenticate")).toContain(
       `resource_metadata="${METADATA_URL}"`,
     );
+    expect(deps.getWorkspaceByName).not.toHaveBeenCalled();
+  });
+
+  // discoverable: false on mcpAuthOptions: no method passes without a token,
+  // so every token-less request (handshake, list, tool call) gets the 401
+  // metadata challenge that starts client sign-in.
+  it("challenges every token-less request — handshake, list, tool call — with 401", async () => {
+    const deps = makeDeps();
+    const route = makeRoute(deps);
+
+    const handshake = await route.POST(mcpPost(initialize()));
+    expect(handshake.status).toBe(401);
+    expect(handshake.headers.get("www-authenticate")).toBe(
+      `Bearer resource_metadata="${METADATA_URL}", scope="profile"`,
+    );
+    expect(await handshake.json()).toEqual({ error: "Unauthorized" });
+
+    const list = await route.POST(mcpPost(toolsList()));
+    expect(list.status).toBe(401);
+    expect(list.headers.get("www-authenticate")).toBe(
+      `Bearer resource_metadata="${METADATA_URL}", scope="profile"`,
+    );
+
+    const call = await route.POST(
+      mcpPost(toolsCall("get_workspace_by_name", { name: "Continuum" })),
+    );
+    expect(call.status).toBe(401);
+    expect(call.headers.get("www-authenticate")).toBe(
+      `Bearer resource_metadata="${METADATA_URL}", scope="profile"`,
+    );
+
     expect(deps.getWorkspaceByName).not.toHaveBeenCalled();
   });
 });
@@ -516,20 +560,6 @@ describe("authenticated tool call", () => {
       "create_card",
       "set_latest_card_status",
     ]);
-  });
-
-  it("lets a token-less client list tools (discoverable by default) but not call them", async () => {
-    const deps = makeDeps();
-    const route = makeRoute(deps);
-
-    const list = await route.POST(mcpPost(toolsList()));
-    expect(list.status).toBe(200);
-
-    const call = await route.POST(
-      mcpPost(toolsCall("get_workspace_by_name", { name: "Continuum" })),
-    );
-    expect(call.status).toBe(401);
-    expect(deps.getWorkspaceByName).not.toHaveBeenCalled();
   });
 });
 
@@ -675,7 +705,8 @@ describe("stateless per-request serving", () => {
       const token = i % 2 === 0 ? "token_user_a" : "token_user_b";
 
       if (i % 5 === 4) {
-        // A token-less tools/list interleaved with the authenticated calls.
+        // A token-less tools/list interleaved with the authenticated calls:
+        // with discoverable: false it gets the 401 challenge, not a listing.
         return route.POST(mcpPost(toolsList(i + 1)));
       }
 
@@ -685,7 +716,16 @@ describe("stateless per-request serving", () => {
     });
     const responses = await Promise.all(requests);
 
-    for (const response of responses) {
+    for (const [i, response] of responses.entries()) {
+      if (i % 5 === 4) {
+        // Token-less: the 401 metadata challenge that starts sign-in, never
+        // a 200 listing (discoverable: false).
+        expect(response.status).toBe(401);
+        expect(response.headers.get("www-authenticate")).toBe(
+          `Bearer resource_metadata="${METADATA_URL}", scope="profile"`,
+        );
+        continue;
+      }
       expect(response.status).toBe(200);
     }
 
@@ -709,8 +749,10 @@ describe("stateless per-request serving", () => {
       expect(workspace.name).toBe(`WS-${i}`);
     }
 
-    // 20 requests, each served by its own fresh server.
-    expect(connectedServers).toHaveLength(20);
-    expect(new Set(connectedServers).size).toBe(20);
+    // The 16 authenticated requests are each served by their own fresh
+    // server; the token-less ones are answered with the 401 challenge before
+    // the MCP server factory runs, so they never create one.
+    expect(connectedServers).toHaveLength(16);
+    expect(new Set(connectedServers).size).toBe(16);
   });
 });

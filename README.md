@@ -149,7 +149,7 @@ The same five tools are also served by the Next.js app itself at `/mcp` as a rem
 - OAuth metadata (public routes, excluded from `auth.protect()` in `src/proxy.ts`):
   - `GET /.well-known/oauth-protected-resource/mcp` (RFC 9728)
   - `GET /.well-known/oauth-authorization-server` (RFC 8414, for older clients)
-- Shared auth options: `src/lib/mcp.ts` (`resourceUrl` from `MCP_RESOURCE_URL`, `requiredScopes: ["profile"]`). It throws when `MCP_RESOURCE_URL` is unset — there is no localhost fallback. `resourceUrl` stays a **single string**: `clerkInstrumentHandler` uses a single URL whatever origin the request has, but only a *list* is matched against the request's origin — which a self-hosted app under `next start` / the standalone Docker server builds from the address it listens on (e.g. `http://localhost:3000`), not the `Host` header — so a list would answer `421 Misdirected Request` to every request. Local dev and production each set `MCP_RESOURCE_URL` to their own value instead.
+- Shared auth options: `src/lib/mcp.ts` (`resourceUrl` from `MCP_RESOURCE_URL`, `requiredScopes: ["profile"]`, `discoverable: false`). It throws when `MCP_RESOURCE_URL` is unset — there is no localhost fallback. `resourceUrl` stays a **single string**: `clerkInstrumentHandler` uses a single URL whatever origin the request has, but only a *list* is matched against the request's origin — which a self-hosted app under `next start` / the standalone Docker server builds from the address it listens on (e.g. `http://localhost:3000`), not the `Host` header — so a list would answer `421 Misdirected Request` to every request. Local dev and production each set `MCP_RESOURCE_URL` to their own value instead.
 - Tool logic: `src/mcp/httpTools.ts` (pure functions with injected `src/lib/*` dependencies; unit-tested in `tests/unit/mcp/httpTools.test.ts`).
 
 ### Stateless serving and protocol generations
@@ -160,7 +160,7 @@ The endpoint is **stateless**: `mcp-handler` 2.6.0 builds a fresh MCP server ins
 - **2025-era** Streamable HTTP clients (e.g. MCP Inspector, nanobot): served by the SDK's stateless fallback — each POST on a fresh server/transport.
 - Session operations: `GET` (open a stream) and `DELETE` (end a session) answer **`405`** — there is no session to stream on or end.
 
-Auth (already enforced by the installed libraries — `@clerk/mcp-tools` 1.2.1 — do not reimplement): every request with a token is verified by Clerk (`authenticateRequest` with `acceptsToken: "oauth_token"` and the resource URL as audience — signature, expiry, issuer, and the exact audience; session tokens are rejected by the token-type check; opaque tokens are introspected, never decoded locally). Missing/rejected tokens get a `401` `WWW-Authenticate` challenge pointing at the protected-resource metadata; a token without `profile` gets a `403 insufficient_scope`; a Clerk outage gets a JSON `server_error` (never a challenge, so a valid token is not discarded). The server is discoverable by default: token-less `tools/list` works, token-less tool calls get the `401` challenge that starts sign-in.
+Auth (already enforced by the installed libraries — `@clerk/mcp-tools` 1.2.1 — do not reimplement): every request with a token is verified by Clerk (`authenticateRequest` with `acceptsToken: "oauth_token"` and the resource URL as audience — signature, expiry, issuer, and the exact audience; session tokens are rejected by the token-type check; opaque tokens are introspected, never decoded locally). Missing/rejected tokens get a `401` `WWW-Authenticate` challenge pointing at the protected-resource metadata; a token without `profile` gets a `403 insufficient_scope`; a Clerk outage gets a JSON `server_error` (never a challenge, so a valid token is not discarded). The endpoint is **not discoverable** (`discoverable: false`): every MCP request — handshake, list, or tool call — requires a valid OAuth token, and token-less requests get that same `401` challenge, which is what starts client sign-in.
 
 ### Tests
 
@@ -205,7 +205,7 @@ Point a Streamable-HTTP MCP client at the endpoint with OAuth (substitute your d
 }
 ```
 
-Then connect from **Apps → MCP** in the Clerk Dashboard. The server is discoverable by default: a client without a token can list the tools, and the first call starts the OAuth sign-in. For the manual sign-in verification recipe, see [Verifying a deployment manually](#verifying-a-deployment-manually).
+Then connect from **Apps → MCP** in the Clerk Dashboard. The endpoint is not discoverable: a client without a token gets the `401` challenge on its first request, which starts the OAuth sign-in. For the manual sign-in verification recipe, see [Verifying a deployment manually](#verifying-a-deployment-manually).
 
 ## Project Structure
 

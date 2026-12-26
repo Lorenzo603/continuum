@@ -11,7 +11,14 @@ if (!resourceUrl) {
   throw new Error("MCP_RESOURCE_URL is not set");
 }
 
+// discoverable: false requires a valid OAuth token for EVERY MCP request
+// (handshake, list, tool call): token-less requests get the 401
+// WWW-Authenticate challenge that starts client sign-in. The default
+// (discoverable: true) lets token-less list operations pass, which never
+// triggers challenge-driven clients (e.g. nanobot) to sign in, so OAuth can
+// never complete. The library implements this — do not hand-roll challenges.
 export const mcpAuthOptions = {
   resourceUrl,
   requiredScopes: ["profile"],
+  discoverable: false,
 } satisfies McpAuthOptions;
