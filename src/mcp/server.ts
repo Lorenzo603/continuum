@@ -4,6 +4,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 
+import { CREATE_CARD_DESCRIPTION, createCardTool } from "@/mcp/createCardTool";
 import { CARD_STATUSES, type CardStatus } from "@/types";
 
 const statusValues = CARD_STATUSES.map((status) => status.value) as [CardStatus, ...CardStatus[]];
@@ -332,37 +333,20 @@ server.tool(
 
 server.tool(
   "create_card",
-  "Create a new card in a stream. This will automatically close the previous editable card version.",
+  CREATE_CARD_DESCRIPTION,
   {
     streamId: z.string().uuid(),
     content: z.string().min(1),
+    sourceCardId: z.string().uuid().optional(),
     status: z.enum(statusValues).optional(),
     tags: z.array(z.string()).optional(),
     dueDate: z.string().datetime().optional(),
   },
-  async ({ streamId, content, status, tags, dueDate }) => {
-    const response = await apiRequest<unknown>("/api/cards", {
-      method: "POST",
-      body: {
-        streamId,
-        content,
-        metadata: status || tags || dueDate ? { status, tags, dueDate } : null,
-      },
-    });
-
-    if (!response.ok) {
-      return asErrorResult(response.message, {
-        streamId,
-        status: response.status,
-        details: response.details ?? null,
-      });
-    }
-
-    return asTextResult({
-      ok: true,
-      card: response.data,
-    });
-  },
+  async ({ streamId, content, sourceCardId, status, tags, dueDate }) =>
+    createCardTool(
+      { streamId, content, sourceCardId, status, tags, dueDate },
+      apiRequest,
+    ),
 );
 
 server.tool(

@@ -94,7 +94,7 @@ This repo includes a local MCP server that exposes Continuum operations over std
 - `get_workspace_by_name`: Resolve a workspace (including `id`) from its name.
 - `get_stream_by_title`: Resolve a stream (including `id`) from its title, optionally scoped by `workspaceId`.
 - `create_stream`: Create a stream (or substream) in a workspace.
-- `create_card`: Create a new card on a stream.
+- `create_card`: Create a new card on a stream, branching from the given `sourceCardId` or from the newest leaf card when omitted (an empty stream gets the root card).
 - `set_latest_card_status`: Update the status of the latest editable card in a stream.
 
 ### API resolve endpoints
