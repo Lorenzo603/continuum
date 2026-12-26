@@ -175,7 +175,6 @@ src/
 - Path alias: `@/*` maps to `./src/*`.
 - ESLint config: `eslint-config-next` (core-web-vitals + typescript).
 - Tailwind v4 via `@tailwindcss/postcss`.
-- No test framework currently configured.
 
 ## Development Environment
 
