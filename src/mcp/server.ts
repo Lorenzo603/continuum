@@ -5,6 +5,40 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 
 import { CREATE_CARD_DESCRIPTION, createCardTool } from "@/mcp/createCardTool";
+import {
+  deleteCardTool,
+  deleteStreamTool,
+  getCardTool,
+  getStreamTool,
+  listStreamCardsTool,
+  listStreamsTool,
+  listWorkspacesTool,
+  reorderStreamsTool,
+  updateCardTool,
+  updateStreamTool,
+} from "@/mcp/apiTools";
+import {
+  DELETE_CARD_DESCRIPTION,
+  DELETE_STREAM_DESCRIPTION,
+  GET_CARD_DESCRIPTION,
+  GET_STREAM_DESCRIPTION,
+  LIST_STREAM_CARDS_DESCRIPTION,
+  LIST_STREAMS_DESCRIPTION,
+  LIST_WORKSPACES_DESCRIPTION,
+  REORDER_STREAMS_DESCRIPTION,
+  UPDATE_CARD_DESCRIPTION,
+  UPDATE_STREAM_DESCRIPTION,
+  deleteCardInputSchema,
+  deleteStreamInputSchema,
+  getCardInputSchema,
+  getStreamInputSchema,
+  listStreamCardsInputSchema,
+  listStreamsInputSchema,
+  listWorkspacesInputSchema,
+  reorderStreamsInputSchema,
+  updateCardInputSchema,
+  updateStreamInputSchema,
+} from "@/mcp/toolSchemas";
 import { CARD_STATUSES, type CardStatus } from "@/types";
 
 const statusValues = CARD_STATUSES.map((status) => status.value) as [CardStatus, ...CardStatus[]];
@@ -26,7 +60,7 @@ type MachineTokenCache = {
 let machineTokenCache: MachineTokenCache | null = null;
 
 type ApiRequestOptions = {
-  method?: "GET" | "POST" | "PATCH";
+  method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   query?: Record<string, string | undefined>;
   body?: unknown;
 };
@@ -405,6 +439,84 @@ server.tool(
       card: updateResponse.data,
     });
   },
+);
+
+// The tools added on top of the original five. Their logic lives in the
+// db-free src/mcp/apiTools.ts (injected apiRequest, unit-tested without the
+// stdio transport); names, descriptions, and input schemas come from the
+// shared src/mcp/toolSchemas.ts, so they stay identical to the app-hosted
+// /mcp HTTP surface (src/mcp/httpRoute.ts).
+
+server.tool(
+  "list_workspaces",
+  LIST_WORKSPACES_DESCRIPTION,
+  listWorkspacesInputSchema,
+  async () => listWorkspacesTool(apiRequest),
+);
+
+server.tool(
+  "list_streams",
+  LIST_STREAMS_DESCRIPTION,
+  listStreamsInputSchema,
+  async ({ workspaceId }) => listStreamsTool({ workspaceId }, apiRequest),
+);
+
+server.tool(
+  "get_stream",
+  GET_STREAM_DESCRIPTION,
+  getStreamInputSchema,
+  async ({ id }) => getStreamTool({ id }, apiRequest),
+);
+
+server.tool(
+  "update_stream",
+  UPDATE_STREAM_DESCRIPTION,
+  updateStreamInputSchema,
+  async ({ id, title, orderIndex, status }) =>
+    updateStreamTool({ id, title, orderIndex, status }, apiRequest),
+);
+
+server.tool(
+  "delete_stream",
+  DELETE_STREAM_DESCRIPTION,
+  deleteStreamInputSchema,
+  async ({ id }) => deleteStreamTool({ id }, apiRequest),
+);
+
+server.tool(
+  "reorder_streams",
+  REORDER_STREAMS_DESCRIPTION,
+  reorderStreamsInputSchema,
+  async ({ orderedIds }) => reorderStreamsTool({ orderedIds }, apiRequest),
+);
+
+server.tool(
+  "list_stream_cards",
+  LIST_STREAM_CARDS_DESCRIPTION,
+  listStreamCardsInputSchema,
+  async ({ streamId }) => listStreamCardsTool({ streamId }, apiRequest),
+);
+
+server.tool(
+  "get_card",
+  GET_CARD_DESCRIPTION,
+  getCardInputSchema,
+  async ({ cardId }) => getCardTool({ cardId }, apiRequest),
+);
+
+server.tool(
+  "update_card",
+  UPDATE_CARD_DESCRIPTION,
+  updateCardInputSchema,
+  async ({ cardId, content, metadata }) =>
+    updateCardTool({ cardId, content, metadata }, apiRequest),
+);
+
+server.tool(
+  "delete_card",
+  DELETE_CARD_DESCRIPTION,
+  deleteCardInputSchema,
+  async ({ cardId }) => deleteCardTool({ cardId }, apiRequest),
 );
 
 async function start() {

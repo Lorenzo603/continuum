@@ -46,24 +46,74 @@ import type {
 import { createMcpHandler } from "mcp-handler";
 import type { ServerContext } from "@modelcontextprotocol/server";
 
-import { createCard, getCards, updateCard } from "@/lib/cards";
+import {
+  createCard,
+  deleteCard,
+  getCardById,
+  getCards,
+  updateCard,
+} from "@/lib/cards";
 import { mcpAuthOptions } from "@/lib/mcp";
-import { createStream, getStreamByTitle } from "@/lib/streams";
-import { getWorkspaceByName } from "@/lib/workspaces";
+import {
+  archiveStream,
+  createStream,
+  deleteStream,
+  getArchivedStreams,
+  getStreamById,
+  getStreamByTitle,
+  getStreamTree,
+  getSubstreams,
+  reorderStreams,
+  unarchiveStream,
+  updateStream,
+} from "@/lib/streams";
+import { getAllWorkspaces, getWorkspaceByName } from "@/lib/workspaces";
 import { CREATE_CARD_DESCRIPTION } from "@/mcp/createCardTool";
 import {
   createCardHttpTool,
   createCardInputSchema,
   createStreamHttpTool,
   createStreamInputSchema,
+  deleteCardHttpTool,
+  deleteStreamHttpTool,
+  getCardHttpTool,
   getStreamByTitleHttpTool,
   getStreamByTitleInputSchema,
+  getStreamHttpTool,
   getWorkspaceByNameHttpTool,
   getWorkspaceByNameInputSchema,
+  listStreamCardsHttpTool,
+  listStreamsHttpTool,
+  listWorkspacesHttpTool,
+  reorderStreamsHttpTool,
   setLatestCardStatusHttpTool,
   setLatestCardStatusInputSchema,
+  updateCardHttpTool,
+  updateStreamHttpTool,
   type HttpMcpDeps,
 } from "@/mcp/httpTools";
+import {
+  DELETE_CARD_DESCRIPTION,
+  DELETE_STREAM_DESCRIPTION,
+  GET_CARD_DESCRIPTION,
+  GET_STREAM_DESCRIPTION,
+  LIST_STREAM_CARDS_DESCRIPTION,
+  LIST_STREAMS_DESCRIPTION,
+  LIST_WORKSPACES_DESCRIPTION,
+  REORDER_STREAMS_DESCRIPTION,
+  UPDATE_CARD_DESCRIPTION,
+  UPDATE_STREAM_DESCRIPTION,
+  deleteCardInputSchema,
+  deleteStreamInputSchema,
+  getCardInputSchema,
+  getStreamInputSchema,
+  listStreamCardsInputSchema,
+  listStreamsInputSchema,
+  listWorkspacesInputSchema,
+  reorderStreamsInputSchema,
+  updateCardInputSchema,
+  updateStreamInputSchema,
+} from "@/mcp/toolSchemas";
 
 /**
  * The Clerk-verification branch of `McpAuthOptions` (required `resourceUrl`,
@@ -116,6 +166,18 @@ const productionDeps: HttpMcpDeps = {
   createCard,
   getCards,
   updateCard,
+  getAllWorkspaces,
+  getStreamTree,
+  getArchivedStreams,
+  getStreamById,
+  getSubstreams,
+  updateStream,
+  archiveStream,
+  unarchiveStream,
+  deleteStream,
+  reorderStreams,
+  getCardById,
+  deleteCard,
 };
 
 /**
@@ -164,7 +226,8 @@ function preflight() {
 }
 
 /**
- * Builds the /mcp route handlers: the five tools on a fresh MCP server per
+ * Builds the /mcp route handlers: the full tool surface (the original five
+ * plus the ten added in src/mcp/toolSchemas.ts) on a fresh MCP server per
  * request (mcp-handler + SDK stateless serving), Clerk OAuth verification via
  * clerkInstrumentHandler, and the CORS recipe. See the file header for what
  * the installed libraries guarantee and what this wiring must not change.
@@ -229,6 +292,101 @@ export function createContinuumMcpRoute(
         },
         async (args, ctx) =>
           setLatestCardStatusHttpTool(args, clerkUserId(ctx), deps),
+      );
+
+      // The tools added on top of the original five. Names, descriptions,
+      // and input schemas come from the db-free src/mcp/toolSchemas.ts, so
+      // they stay identical to the stdio server's (src/mcp/apiTools.ts).
+      server.registerTool(
+        "list_workspaces",
+        {
+          description: LIST_WORKSPACES_DESCRIPTION,
+          inputSchema: listWorkspacesInputSchema,
+        },
+        async (args, ctx) => listWorkspacesHttpTool(args, clerkUserId(ctx), deps),
+      );
+
+      server.registerTool(
+        "list_streams",
+        {
+          description: LIST_STREAMS_DESCRIPTION,
+          inputSchema: listStreamsInputSchema,
+        },
+        async (args, ctx) => listStreamsHttpTool(args, clerkUserId(ctx), deps),
+      );
+
+      server.registerTool(
+        "get_stream",
+        {
+          description: GET_STREAM_DESCRIPTION,
+          inputSchema: getStreamInputSchema,
+        },
+        async (args, ctx) => getStreamHttpTool(args, clerkUserId(ctx), deps),
+      );
+
+      server.registerTool(
+        "update_stream",
+        {
+          description: UPDATE_STREAM_DESCRIPTION,
+          inputSchema: updateStreamInputSchema,
+        },
+        async (args, ctx) => updateStreamHttpTool(args, clerkUserId(ctx), deps),
+      );
+
+      server.registerTool(
+        "delete_stream",
+        {
+          description: DELETE_STREAM_DESCRIPTION,
+          inputSchema: deleteStreamInputSchema,
+        },
+        async (args, ctx) => deleteStreamHttpTool(args, clerkUserId(ctx), deps),
+      );
+
+      server.registerTool(
+        "reorder_streams",
+        {
+          description: REORDER_STREAMS_DESCRIPTION,
+          inputSchema: reorderStreamsInputSchema,
+        },
+        async (args, ctx) =>
+          reorderStreamsHttpTool(args, clerkUserId(ctx), deps),
+      );
+
+      server.registerTool(
+        "list_stream_cards",
+        {
+          description: LIST_STREAM_CARDS_DESCRIPTION,
+          inputSchema: listStreamCardsInputSchema,
+        },
+        async (args, ctx) =>
+          listStreamCardsHttpTool(args, clerkUserId(ctx), deps),
+      );
+
+      server.registerTool(
+        "get_card",
+        {
+          description: GET_CARD_DESCRIPTION,
+          inputSchema: getCardInputSchema,
+        },
+        async (args, ctx) => getCardHttpTool(args, clerkUserId(ctx), deps),
+      );
+
+      server.registerTool(
+        "update_card",
+        {
+          description: UPDATE_CARD_DESCRIPTION,
+          inputSchema: updateCardInputSchema,
+        },
+        async (args, ctx) => updateCardHttpTool(args, clerkUserId(ctx), deps),
+      );
+
+      server.registerTool(
+        "delete_card",
+        {
+          description: DELETE_CARD_DESCRIPTION,
+          inputSchema: deleteCardInputSchema,
+        },
+        async (args, ctx) => deleteCardHttpTool(args, clerkUserId(ctx), deps),
       );
     },
     {

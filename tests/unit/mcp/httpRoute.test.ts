@@ -1,7 +1,8 @@
 /**
  * Unit tests for src/mcp/httpRoute.ts — the wiring of the /mcp route: the
- * five tools on a fresh MCP server per request, Clerk OAuth verification via
- * clerkInstrumentHandler, and the CORS recipe.
+ * full tool surface (the original five plus the ten added in
+ * src/mcp/toolSchemas.ts) on a fresh MCP server per request, Clerk OAuth
+ * verification via clerkInstrumentHandler, and the CORS recipe.
  *
  * The Clerk verification boundary is faked, not bypassed: the factory gets a
  * fake `clerkClient` whose `authenticateRequest` returns canned results in
@@ -256,8 +257,10 @@ function makeRoute(deps: HttpMcpDeps) {
 
 // The deps stubs: getWorkspaceByName echoes the userId it was given, so a
 // response carrying the wrong user (or a call with the wrong user) is
-// visible. The other tools are never reached by these tests. No return-type
-// annotation: inference keeps the vi.fn types so the tests can read .mock.
+// visible. The other tools are never reached by these tests — the stubs for
+// the tools added in src/mcp/toolSchemas.ts exist so makeDeps() satisfies
+// HttpMcpDeps. No return-type annotation: inference keeps the vi.fn types so
+// the tests can read .mock.
 function makeDeps() {
   return {
     getWorkspaceByName: vi.fn(async (name: string, userId: string) =>
@@ -277,6 +280,22 @@ function makeDeps() {
       createdAt: "2026-01-01T00:00:00.000Z",
       previousCards: [],
       nextCards: [],
+    })),
+    getAllWorkspaces: vi.fn(async () => []),
+    getStreamTree: vi.fn(async () => []),
+    getArchivedStreams: vi.fn(async () => []),
+    getStreamById: vi.fn(async () => null),
+    getSubstreams: vi.fn(async () => []),
+    updateStream: vi.fn(async () => null),
+    archiveStream: vi.fn(async () => null),
+    unarchiveStream: vi.fn(async () => null),
+    deleteStream: vi.fn(async () => undefined),
+    reorderStreams: vi.fn(async () => undefined),
+    getCardById: vi.fn(async () => null),
+    deleteCard: vi.fn(async (cardId: string) => ({
+      deleted: true as const,
+      streamId: "11111111-1111-4111-8111-111111111111",
+      cardId,
     })),
   };
 }
@@ -546,19 +565,31 @@ describe("authenticated tool call", () => {
     expect(payload.workspace).toMatchObject({ userId: USER_B });
   });
 
-  it("lists the five unchanged tools for an authenticated client", async () => {
+  it("lists the full tool surface for an authenticated client", async () => {
     const route = makeRoute(makeDeps());
 
     const response = await route.POST(mcpPost(toolsList(), "token_user_a"));
 
     expect(response.status).toBe(200);
     const body = await jsonRpcBody(response);
+    // The original five (unchanged) plus the ten tools added in
+    // src/mcp/toolSchemas.ts, in registration order.
     expect(body.result?.tools?.map((tool) => tool.name)).toEqual([
       "get_workspace_by_name",
       "get_stream_by_title",
       "create_stream",
       "create_card",
       "set_latest_card_status",
+      "list_workspaces",
+      "list_streams",
+      "get_stream",
+      "update_stream",
+      "delete_stream",
+      "reorder_streams",
+      "list_stream_cards",
+      "get_card",
+      "update_card",
+      "delete_card",
     ]);
   });
 });

@@ -2,12 +2,17 @@
  * Tool logic for the app-hosted Streamable-HTTP MCP server
  * (src/app/mcp/route.ts), served with mcp-handler + Clerk OAuth.
  *
- * The same five tools as the stdio server (src/mcp/server.ts) — same names,
+ * The same tools as the stdio server (src/mcp/server.ts) — same names,
  * descriptions, and zod input schemas — but every DB call goes through the
  * src/lib/* layer directly instead of round-tripping through the app's own
  * REST API. All DB access is injected via HttpMcpDeps, mirroring the
  * dependency-injection pattern of src/mcp/createCardTool.ts, so the logic is
  * unit-testable without Next or a database (tests/unit/mcp/httpTools.test.ts).
+ *
+ * The original five tools keep their schemas defined in this file; the tools
+ * added on top of them (list_workspaces … delete_card) share their names,
+ * descriptions, and input schemas with the stdio surface through the db-free
+ * src/mcp/toolSchemas.ts, which both surfaces import.
  *
  * Tenancy: every tool takes the userId resolved by the route from the
  * verified Clerk authInfo (ctx.http.authInfo narrowed with isClerkAuthInfo) —
@@ -28,6 +33,18 @@ import {
   resolveCreateCardSourceCardId,
   type CreateCardToolInput,
 } from "@/mcp/createCardTool";
+import type {
+  DeleteCardInput,
+  DeleteStreamInput,
+  GetCardInput,
+  GetStreamInput,
+  ListStreamCardsInput,
+  ListStreamsInput,
+  ListWorkspacesInput,
+  ReorderStreamsInput,
+  UpdateCardInput,
+  UpdateStreamInput,
+} from "@/mcp/toolSchemas";
 import {
   CARD_STATUSES,
   type Card,
@@ -35,6 +52,7 @@ import {
   type CardStatus,
   type CardWithRelations,
   type Stream,
+  type StreamNode,
   type Workspace,
 } from "@/types";
 
@@ -140,6 +158,31 @@ export type HttpMcpDeps = {
     userId: string,
     data: { content: string; metadata?: CardMetadata | null },
   ) => Promise<CardWithRelations>;
+  getAllWorkspaces: (userId: string) => Promise<Workspace[]>;
+  getStreamTree: (
+    workspaceId: string,
+    userId: string,
+  ) => Promise<StreamNode[]>;
+  getArchivedStreams: (workspaceId: string, userId: string) => Promise<Stream[]>;
+  getStreamById: (id: string, userId: string) => Promise<Stream | null>;
+  getSubstreams: (parentId: string, userId: string) => Promise<Stream[]>;
+  updateStream: (
+    id: string,
+    data: { title?: string; orderIndex?: number },
+    userId: string,
+  ) => Promise<Stream | null>;
+  archiveStream: (id: string, userId: string) => Promise<Stream | null>;
+  unarchiveStream: (id: string, userId: string) => Promise<Stream | null>;
+  deleteStream: (id: string, userId: string) => Promise<unknown>;
+  reorderStreams: (orderedIds: string[], userId: string) => Promise<void>;
+  getCardById: (
+    cardId: string,
+    userId: string,
+  ) => Promise<CardWithRelations | null>;
+  deleteCard: (
+    cardId: string,
+    userId: string,
+  ) => Promise<{ deleted: true; streamId: string }>;
 };
 
 function asTextResult(payload: unknown): McpToolResult {
@@ -381,6 +424,316 @@ export async function setLatestCardStatusHttpTool(
     }
     throw error;
   }
+}
+
+/**
+ * list_workspaces — GET /api/workspaces answers the workspace array
+ * directly; getAllWorkspaces is user-scoped and ordered.
+ */
+export async function listWorkspacesHttpTool(
+  _input: ListWorkspacesInput,
+  userId: McpUserId,
+  deps: HttpMcpDeps,
+): Promise<McpToolResult> {
+  if (!userId) {
+    return notSignedInResult();
+  }
+
+  const workspaces = await deps.getAllWorkspaces(userId);
+
+  return asTextResult({
+    ok: true,
+    workspaces,
+  });
+}
+
+/**
+ * list_streams — GET /api/streams answers { tree, archived }; the tool
+ * passes that shape through. Both lib calls are workspace- and user-scoped,
+ * so an unknown or foreign workspaceId yields an empty tree and no archived
+ * streams (the route's 404 "Workspace not found" has no lib-level
+ * equivalent here — the task spec maps list_streams straight to the two
+ * lib calls).
+ */
+export async function listStreamsHttpTool(
+  input: ListStreamsInput,
+  userId: McpUserId,
+  deps: HttpMcpDeps,
+): Promise<McpToolResult> {
+  if (!userId) {
+    return notSignedInResult();
+  }
+
+  const [tree, archived] = await Promise.all([
+    deps.getStreamTree(input.workspaceId, userId),
+    deps.getArchivedStreams(input.workspaceId, userId),
+  ]);
+
+  return asTextResult({
+    ok: true,
+    tree,
+    archived,
+  });
+}
+
+/**
+ * get_stream — GET /api/streams/[id] answers { ...stream, cards,
+ * substreams }; a missing or foreign stream (getStreamById null) maps to
+ * isError "Stream not found", the route's 404.
+ */
+export async function getStreamHttpTool(
+  input: GetStreamInput,
+  userId: McpUserId,
+  deps: HttpMcpDeps,
+): Promise<McpToolResult> {
+  if (!userId) {
+    return notSignedInResult();
+  }
+
+  const stream = await deps.getStreamById(input.id, userId);
+  if (!stream) {
+    return asErrorResult("Stream not found", { id: input.id });
+  }
+
+  const [cards, substreams] = await Promise.all([
+    deps.getCards(input.id, userId),
+    deps.getSubstreams(input.id, userId),
+  ]);
+
+  return asTextResult({
+    ok: true,
+    stream: {
+      ...stream,
+      cards,
+      substreams,
+    },
+  });
+}
+
+/**
+ * update_stream — mirrors PATCH /api/streams/[id]'s branching exactly:
+ * status "archived" -> archiveStream (cascades to substreams), status
+ * "active" -> unarchiveStream, otherwise updateStream with the remaining
+ * fields. A null result maps to isError "Stream not found", the route's
+ * 404; otherwise the updated stream object is returned (the route answers
+ * the stream record, not a { success: true } wrapper).
+ */
+export async function updateStreamHttpTool(
+  input: UpdateStreamInput,
+  userId: McpUserId,
+  deps: HttpMcpDeps,
+): Promise<McpToolResult> {
+  if (!userId) {
+    return notSignedInResult();
+  }
+
+  const { id, title, orderIndex, status } = input;
+
+  let stream;
+  if (status === "archived") {
+    stream = await deps.archiveStream(id, userId);
+  } else if (status === "active") {
+    stream = await deps.unarchiveStream(id, userId);
+  } else {
+    const data: { title?: string; orderIndex?: number } = {};
+    if (title !== undefined) {
+      data.title = title;
+    }
+    if (orderIndex !== undefined) {
+      data.orderIndex = orderIndex;
+    }
+    stream = await deps.updateStream(id, data, userId);
+  }
+
+  if (!stream) {
+    return asErrorResult("Stream not found", { id });
+  }
+
+  return asTextResult({
+    ok: true,
+    stream,
+  });
+}
+
+/**
+ * delete_stream — DELETE /api/streams/[id] 404s when the stream is missing
+ * or not owned, so check getStreamById first (the lib deleteStream is
+ * id+userId scoped and would silently delete nothing); the delete cascades
+ * to substreams and cards via foreign keys. Answers { success: true }, the
+ * route's shape.
+ */
+export async function deleteStreamHttpTool(
+  input: DeleteStreamInput,
+  userId: McpUserId,
+  deps: HttpMcpDeps,
+): Promise<McpToolResult> {
+  if (!userId) {
+    return notSignedInResult();
+  }
+
+  const stream = await deps.getStreamById(input.id, userId);
+  if (!stream) {
+    return asErrorResult("Stream not found", { id: input.id });
+  }
+
+  await deps.deleteStream(input.id, userId);
+
+  return asTextResult({
+    ok: true,
+    success: true,
+  });
+}
+
+/**
+ * reorder_streams — PUT /api/streams/reorder; the lib throws a plain
+ * Error("Stream not found") on ownership/count mismatch, which the route
+ * maps to 404 — here it maps to isError "Stream not found". Any other
+ * error is rethrown (the route answers 500 for those). Answers
+ * { success: true }.
+ */
+export async function reorderStreamsHttpTool(
+  input: ReorderStreamsInput,
+  userId: McpUserId,
+  deps: HttpMcpDeps,
+): Promise<McpToolResult> {
+  if (!userId) {
+    return notSignedInResult();
+  }
+
+  try {
+    await deps.reorderStreams(input.orderedIds, userId);
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("not found")) {
+      return asErrorResult("Stream not found", {
+        orderedIds: input.orderedIds,
+      });
+    }
+    throw error;
+  }
+
+  return asTextResult({
+    ok: true,
+    success: true,
+  });
+}
+
+/**
+ * list_stream_cards — GET /api/streams/[id]/cards answers the card array
+ * directly (resolved previous/next links, ordered by createdAt then id).
+ * getCards is user-scoped and answers [] for a stream that does not exist
+ * or is not owned by the user (documented on latestEditableCard above).
+ */
+export async function listStreamCardsHttpTool(
+  input: ListStreamCardsInput,
+  userId: McpUserId,
+  deps: HttpMcpDeps,
+): Promise<McpToolResult> {
+  if (!userId) {
+    return notSignedInResult();
+  }
+
+  const cards = await deps.getCards(input.streamId, userId);
+
+  return asTextResult({
+    ok: true,
+    cards,
+  });
+}
+
+/**
+ * get_card — GET /api/cards/[id] includes the resolved
+ * previousCards/nextCards arrays; a missing or foreign card (getCardById
+ * null) maps to isError "Card not found", the route's 404.
+ */
+export async function getCardHttpTool(
+  input: GetCardInput,
+  userId: McpUserId,
+  deps: HttpMcpDeps,
+): Promise<McpToolResult> {
+  if (!userId) {
+    return notSignedInResult();
+  }
+
+  const card = await deps.getCardById(input.cardId, userId);
+  if (!card) {
+    return asErrorResult("Card not found", { cardId: input.cardId });
+  }
+
+  return asTextResult({
+    ok: true,
+    card,
+  });
+}
+
+/**
+ * update_card — PATCH /api/cards/[id]; the lib throws CardLinkError
+ * (404 "Card not found"; 409 "Card has next links; only leaf cards can be
+ * edited" for a non-leaf), caught here and mapped to isError with its
+ * message and status, exactly like createCardHttpTool and
+ * setLatestCardStatusHttpTool do. Any other error is rethrown.
+ */
+export async function updateCardHttpTool(
+  input: UpdateCardInput,
+  userId: McpUserId,
+  deps: HttpMcpDeps,
+): Promise<McpToolResult> {
+  if (!userId) {
+    return notSignedInResult();
+  }
+
+  try {
+    const card = await deps.updateCard(input.cardId, userId, {
+      content: input.content,
+      metadata: input.metadata ?? null,
+    });
+
+    return asTextResult({
+      ok: true,
+      card,
+    });
+  } catch (error) {
+    if (error instanceof CardLinkError) {
+      return asErrorResult(error.message, {
+        cardId: input.cardId,
+        status: error.status,
+      });
+    }
+    throw error;
+  }
+}
+
+/**
+ * delete_card — DELETE /api/cards/[id]; the lib throws CardLinkError
+ * (404 "Card not found"; 409 "Card has next links; only leaf cards can be
+ * deleted" for a non-leaf), caught here and mapped to isError with its
+ * message and status. Any other error is rethrown. Answers
+ * { deleted: true }, the route's shape.
+ */
+export async function deleteCardHttpTool(
+  input: DeleteCardInput,
+  userId: McpUserId,
+  deps: HttpMcpDeps,
+): Promise<McpToolResult> {
+  if (!userId) {
+    return notSignedInResult();
+  }
+
+  try {
+    await deps.deleteCard(input.cardId, userId);
+  } catch (error) {
+    if (error instanceof CardLinkError) {
+      return asErrorResult(error.message, {
+        cardId: input.cardId,
+        status: error.status,
+      });
+    }
+    throw error;
+  }
+
+  return asTextResult({
+    ok: true,
+    deleted: true,
+  });
 }
 
 export { CREATE_CARD_DESCRIPTION };
